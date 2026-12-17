@@ -148,3 +148,44 @@ python main.py
 
 Proyek ini dilisensikan di bawah **MIT License** — lihat file [LICENSE](LICENSE) untuk detail selengkapnya.
 
+
+## 🎯 Day-Trading Pipeline (Zoomex Futures)
+
+Port dari [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill), disambungkan ke **Zoomex USDT-Perpetual** via API v3.
+
+```
+/scan -> /plan -> /sim -> /trade -> /positions -> /journal
+```
+
+| Command | Fungsi |
+| :-- | :-- |
+| `/scan` | Scan ORB breakout (confirmed close) di seluruh USDT-perp likuid |
+| `/plan <SYM> [short]` | Entry timer + exit plan (stop OR-mid/ATR, target 1R) |
+| `/sim <SYM> [short]` | Time Machine: 10.000 replay Monte Carlo + historical replay |
+| `/trade <SYM> <long\|short> [max_loss]` | Sizing otomatis + risk gate + konfirmasi 2-langkah |
+| `/positions` | Posisi terbuka Zoomex |
+| `/close <SYM>` | Market close posisi (reduce-only) |
+| `/journal` | Statistik win rate, PnL, daily loss |
+
+**Keamanan bertingkat:**
+- Default **testnet** (`ZOOMEX_TESTNET=1`). Live butuh dua flag disengaja: `ZOOMEX_TESTNET=0` **dan** `TRADING_LIVE_ENABLED=1`.
+- Order live **tidak pernah** terkirim tanpa risk gate PASS (`MAX_LOSS_PER_TRADE`, `DAILY_LOSS_LIMIT`, `MAX_TRADES_PER_DAY`, `MAX_LEVERAGE`, `MIN_REWARD_RISK`) **dan** tombol konfirmasi ✅ di Telegram.
+- Bracket order: satu call dengan SL/TP attached (`stopLoss`/`takeProfit` native Zoomex).
+- Semua trade tercatat di SQLite (`trades`) via modul journal.
+
+**Bukan nasihat keuangan.** Futures + leverage = risiko likuidasi. Time Machine adalah simulasi dari riwayat, bukan prediksi. Mulai dari testnet dulu.
+
+### 🤖 Full-auto mode
+
+`AUTO_TRADING_ENABLED=1` menyalakan loop otomatis (tiap candle 5m close):
+
+```
+fresh ORB break → Time Machine gate (edge ≥ 8%, replay ≥ 3) → sizer ($9-tuned)
+→ risk gate → set_leverage → bracket order (SL/TP native) → journal → notifikasi
+```
+
+Safety yang gak bisa dimatikan: satu entry per symbol/hari, max 1 posisi terbuka,
+max hold 90 menit (auto-flat, hindari funding fee), daily halt otomatis, loop
+kebal crash (error → lanjut tick berikutnya). Default risk: $0.50/trade,
+daily stop $2 — disetel untuk modal kecil. `AUTO_SYMBOLS=SOLUSDT,ETHUSDT`
+(BTC min qty 0.001 = ~$47 notional, gak muat di saldo kecil).

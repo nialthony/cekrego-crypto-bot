@@ -12,6 +12,12 @@ from config import BOT_TOKEN, ALPHA_CHANNEL
 from bot.handlers import router
 from bot import services, database
 
+# Full-auto trading (opsional, default OFF)
+import config as _config
+from bot.services.zoomex import ZoomexClient
+from bot.trading import autotrade as _autotrade
+from bot.trading import journal as _journal
+
 UTC7 = timezone(timedelta(hours=7))
 DAILY_SLOTS_UTC7 = ((7, 0), (23, 0))
 
@@ -260,6 +266,26 @@ async def main():
 
     logging.info("🚀 Bot started! Siap memantau user...")
 
+    async def _autotrader_notify(text: str):
+        try:
+            await bot.send_message(_config.ADMIN_ID, text)
+        except Exception as e:
+            logging.warning(f"AutoTrader notify gagal: {e}")
+
+    at_cfg = {
+        "symbols": [s.strip().upper() for s in _config.AUTO_SYMBOLS.split(",") if s.strip()],
+        "max_loss_usdt": _config.AUTO_MAX_LOSS_USDT,
+        "daily_loss_usdt": _config.AUTO_DAILY_LOSS_USDT,
+        "max_trades_per_day": _config.AUTO_MAX_TRADES_PER_DAY,
+        "max_open": _config.AUTO_MAX_OPEN_POSITIONS,
+        "max_leverage": _config.MAX_LEVERAGE,
+        "leverage": _config.DEFAULT_LEVERAGE,
+        "tm_min_edge": _config.AUTO_TM_MIN_EDGE,
+        "tm_min_fired": _config.AUTO_TM_MIN_FIRED,
+        "tm_replays": _config.TIMEMACHINE_REPLAYS,
+        "max_hold_min": _config.AUTO_MAX_HOLD_MIN,
+    }
+
     bg_tasks = [
         asyncio.create_task(_daily_report_loop(bot), name="daily_report_loop"),
         asyncio.create_task(services.liquidation_ws_loop(), name="liquidation_ws_loop"),
@@ -268,6 +294,32 @@ async def main():
         asyncio.create_task(_channel_auto_delete_loop(bot, ALPHA_CHANNEL, 7), name="channel_auto_delete_loop"),
         asyncio.create_task(_maintenance_loop(), name="maintenance_loop"),
     ]
+
+    # Loop AutoTrader hidup kalau keys terisi; ON/OFF-nya via panel
+    # (initial state dari AUTO_TRADING_ENABLED). Live tetap butuh kill-switch ganda.
+    if _config.ZOOMEX_API_KEY and _config.ZOOMEX_SECRET_KEY:
+        try:
+            await _journal.init(_config.DB_NAME)
+        except Exception as e:
+            logging.warning(f"Journal init: {e}")
+        _autotrade.runtime["auto_enabled"] = _config.AUTO_TRADING_ENABLED
+        trader = _autotrade.AutoTrader(
+            make_client=lambda: ZoomexClient(
+                _config.ZOOMEX_API_KEY, _config.ZOOMEX_SECRET_KEY,
+                testnet=_config.ZOOMEX_TESTNET),
+            notify=_autotrader_notify,
+            cfg=at_cfg,
+            journal_stats=_journal.stats,
+            log_trade=_journal.log_trade,
+            db_path=_config.DB_NAME,
+        )
+        bg_tasks.append(asyncio.create_task(trader.run_forever(), name="autotrader_loop"))
+        await _autotrader_notify(
+            f"🎛 Panel: /panel — satu tombol buat semua kontrol trade.\n"
+            f"AutoTrader initial: {'AKTIF' if _config.AUTO_TRADING_ENABLED else 'PAUSE'} | "
+            f"{'TESTNET' if _config.ZOOMEX_TESTNET else '⚠️ LIVE ⚠️'}")
+    else:
+        logging.info("AutoTrader loop OFF (keys Zoomex kosong)")
 
     try:
         await dp.start_polling(bot)
