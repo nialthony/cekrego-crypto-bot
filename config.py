@@ -92,3 +92,15 @@ DEFAULT_LEVERAGE = _env_int("DEFAULT_LEVERAGE", 2)
 SCAN_MIN_TURNOVER_USD = _env_float("SCAN_MIN_TURNOVER_USD", 50_000_000.0)
 TIMEMACHINE_REPLAYS = _env_int("TIMEMACHINE_REPLAYS", 10_000)
 
+# --- Full-auto trading (default OFF; butuh AUTO_TRADING_ENABLED=1) ---
+# Disetel untuk modal kecil (~$9): risk per trade $0.50, daily stop $2.
+AUTO_TRADING_ENABLED = str(os.getenv("AUTO_TRADING_ENABLED", "0")).strip().lower() in ("1", "true", "yes", "y", "on")
+AUTO_SYMBOLS = os.getenv("AUTO_SYMBOLS", "SOLUSDT,ETHUSDT").strip() or "SOLUSDT,ETHUSDT"
+AUTO_MAX_LOSS_USDT = _env_float("AUTO_MAX_LOSS_USDT", 0.50)
+AUTO_DAILY_LOSS_USDT = _env_float("AUTO_DAILY_LOSS_USDT", 2.0)
+AUTO_MAX_TRADES_PER_DAY = _env_int("AUTO_MAX_TRADES_PER_DAY", 3)
+AUTO_MAX_OPEN_POSITIONS = _env_int("AUTO_MAX_OPEN_POSITIONS", 1)
+AUTO_TM_MIN_EDGE = _env_float("AUTO_TM_MIN_EDGE", 8.0)
+AUTO_TM_MIN_FIRED = _env_int("AUTO_TM_MIN_FIRED", 3)
+AUTO_MAX_HOLD_MIN = _env_int("AUTO_MAX_HOLD_MIN", 90)
+

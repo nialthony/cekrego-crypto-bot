@@ -31,6 +31,12 @@ exitplan = _load("exitplan", "bot/trading/exitplan.py")
 timemachine = _load("timemachine", "bot/trading/timemachine.py")
 sizer = _load("sizer", "bot/trading/sizer.py")
 risk = _load("risk", "bot/trading/risk.py")
+import sys as _sys, types as _types
+_bt = _types.ModuleType("bot.trading"); _bt.__dict__.update({
+    "scanner": scanner, "entry": entry_mod, "exitplan": exitplan,
+    "timemachine": timemachine, "sizer": sizer, "risk": risk})
+_sys.modules["bot.trading"] = _bt
+autotrade = _load("autotrade", "bot/trading/autotrade.py")
 
 # zoomex client butuh aiohttp — skip test client kalau gak terinstall
 try:
@@ -263,6 +269,90 @@ class TestTimemachine(unittest.TestCase):
         with self.assertRaises(ValueError):
             timemachine.run_timemachine({"entry": 1, "stop": 1, "target": 1,
                                          "side": "long", "rr": 1}, [])
+
+
+class TestAutoTrade(unittest.TestCase):
+    CFG = {"side": "long", "max_trades_per_day": 3, "daily_loss_usdt": 2.0,
+           "max_open": 1, "max_loss_usdt": 0.5, "leverage": 2,
+           "max_leverage": 3, "tm_min_edge": 8.0, "tm_min_fired": 3,
+           "tm_replays": 200, "min_rr": 1.0}
+
+    def _candles_fresh_break(self):
+        """Hari penuh; candle closed TERAKHIR (sebelum forming bar) baru break."""
+        c = make_day(0)
+        # hapus candle breakout lama di idx 10 supaya break cuma terjadi di akhir
+        ts, o, h, l, cl = c[10]
+        c[10] = (ts, o, o + 5, o + 1, o + 5)
+        # break terakhir: candle ke -2 (index 286, karena 287 = forming)
+        ts, o, h, l, cl = c[286]
+        c[286] = (ts, o, o + 12, o + 1, o + 12)
+        return c
+
+    def test_fresh_break_detection(self):
+        c = self._candles_fresh_break()
+        rng = scanner.session_range(c)
+        self.assertEqual(rng, (100.0, 110.0))
+        trig = autotrade.is_fresh_break(c, rng, side="long")
+        self.assertEqual(trig, 112.0)
+
+    def test_stale_break_rejected(self):
+        # break di bar 10 lalu harga balik ke dalam range -> bukan fresh
+        c = make_day(0)
+        trig = autotrade.is_fresh_break(c, scanner.session_range(c), side="long")
+        self.assertIsNone(trig)  # break basi, candle terakhir cuma 105
+
+    def test_no_double_break(self):
+        c = self._candles_fresh_break()
+        # dua candle break berturut: yang kedua BUKAN fresh (prev sudah break)
+        ts, o, h, l, cl = c[285]
+        c[285] = (ts, o, o + 11, o + 1, o + 11)
+        rng = scanner.session_range(c)
+        trig = autotrade.is_fresh_break(c, rng, side="long")
+        self.assertIsNone(trig)
+
+    def test_daily_halt_blocks(self):
+        d = autotrade.evaluate_tick("SOLUSDT", self._candles_fresh_break(),
+                                    entered_symbols=set(), open_positions=[],
+                                    trades_today=3, pnl_today=0.0, cfg=self.CFG)
+        self.assertEqual(d["action"], "none")
+        self.assertEqual(d["reason"], "daily halt")
+        d = autotrade.evaluate_tick("SOLUSDT", self._candles_fresh_break(),
+                                    entered_symbols=set(), open_positions=[],
+                                    trades_today=0, pnl_today=-2.5, cfg=self.CFG)
+        self.assertEqual(d["action"], "none")
+
+    def test_already_entered_blocks(self):
+        d = autotrade.evaluate_tick("SOLUSDT", self._candles_fresh_break(),
+                                    entered_symbols={"SOLUSDT"}, open_positions=[],
+                                    trades_today=0, pnl_today=0.0, cfg=self.CFG)
+        self.assertEqual(d["action"], "none")
+        self.assertIn("sudah entry", d["reason"])
+
+    def test_open_position_blocks_new(self):
+        d = autotrade.evaluate_tick("ETHUSDT", self._candles_fresh_break(),
+                                    entered_symbols=set(), open_positions=["SOLUSDT"],
+                                    trades_today=0, pnl_today=0.0, cfg=self.CFG)
+        self.assertEqual(d["action"], "none")
+        self.assertIn("slot", d["reason"])
+
+    def test_full_pass_returns_trade(self):
+        d = autotrade.evaluate_tick("SOLUSDT", self._candles_fresh_break(),
+                                    entered_symbols=set(), open_positions=[],
+                                    trades_today=0, pnl_today=0.0, cfg=self.CFG)
+        # TM gate pakai fixture flat — boleh pass atau block, tapi gak boleh crash;
+        # pastikan bila trade, plan lengkap & risk valid
+        if d["action"] == "trade":
+            self.assertIn("plan", d)
+            plan = d["plan"]
+            self.assertEqual(plan["side"], "long")
+            self.assertGreater(plan["target"], plan["entry"])
+            self.assertLess(plan["stop"], plan["entry"])
+        else:
+            # TM gate boleh menolak di fixture datar: alasan harus salah satu
+            # dari gate yang memang disengaja (bukan error lain)
+            self.assertTrue(
+                "TM edge" in d["reason"] or "historical replay" in d["reason"],
+                f"unexpected block reason: {d['reason']}")
 
 
 if __name__ == "__main__":

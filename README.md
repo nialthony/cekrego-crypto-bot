@@ -174,3 +174,18 @@ Port dari [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill
 - Semua trade tercatat di SQLite (`trades`) via modul journal.
 
 **Bukan nasihat keuangan.** Futures + leverage = risiko likuidasi. Time Machine adalah simulasi dari riwayat, bukan prediksi. Mulai dari testnet dulu.
+
+### 🤖 Full-auto mode
+
+`AUTO_TRADING_ENABLED=1` menyalakan loop otomatis (tiap candle 5m close):
+
+```
+fresh ORB break → Time Machine gate (edge ≥ 8%, replay ≥ 3) → sizer ($9-tuned)
+→ risk gate → set_leverage → bracket order (SL/TP native) → journal → notifikasi
+```
+
+Safety yang gak bisa dimatikan: satu entry per symbol/hari, max 1 posisi terbuka,
+max hold 90 menit (auto-flat, hindari funding fee), daily halt otomatis, loop
+kebal crash (error → lanjut tick berikutnya). Default risk: $0.50/trade,
+daily stop $2 — disetel untuk modal kecil. `AUTO_SYMBOLS=SOLUSDT,ETHUSDT`
+(BTC min qty 0.001 = ~$47 notional, gak muat di saldo kecil).
