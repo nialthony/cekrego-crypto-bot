@@ -7,6 +7,7 @@ from .market_handlers import router as market_router
 from .dex_handlers import router as dex_router
 from .news_handlers import router as news_router
 from .ai_handlers import router as ai_router
+from .trading_handlers import router as trading_router
 
 router = Router()
 
@@ -17,3 +18,4 @@ router.include_router(market_router)
 router.include_router(dex_router)
 router.include_router(news_router)
 router.include_router(ai_router)
+router.include_router(trading_router)

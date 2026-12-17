@@ -74,3 +74,21 @@ DB_NAME = "crypto_bot.db"
 ALPHA_CHANNEL = os.getenv("ALPHA_CHANNEL", "@cekrego").strip() or "@cekrego"
 ALPHA_SCANNER_ENABLED = str(os.getenv("ALPHA_SCANNER_ENABLED", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
 
+# ============================================================ Zoomex Trading
+ZOOMEX_API_KEY = os.getenv("ZOOMEX_API_KEY", "").strip()
+ZOOMEX_SECRET_KEY = os.getenv("ZOOMEX_SECRET_KEY", "").strip()
+# SAFETY: default testnet. Set ZOOMEX_TESTNET=0 untuk live (harus disengaja).
+ZOOMEX_TESTNET = str(os.getenv("ZOOMEX_TESTNET", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
+# Kill-switch kedua: order live cuma jalan kalau TRADING_LIVE_ENABLED=1
+TRADING_LIVE_ENABLED = str(os.getenv("TRADING_LIVE_ENABLED", "0")).strip().lower() in ("1", "true", "yes", "y", "on")
+
+# Risk limits (USDT) — dipakai bot/trading/risk.py
+MAX_LOSS_PER_TRADE = _env_float("MAX_LOSS_PER_TRADE", 10.0)
+DAILY_LOSS_LIMIT = _env_float("DAILY_LOSS_LIMIT", 30.0)
+MAX_TRADES_PER_DAY = _env_int("MAX_TRADES_PER_DAY", 5)
+MAX_LEVERAGE = _env_int("MAX_LEVERAGE", 3)
+MIN_REWARD_RISK = _env_float("MIN_REWARD_RISK", 1.0)
+DEFAULT_LEVERAGE = _env_int("DEFAULT_LEVERAGE", 2)
+SCAN_MIN_TURNOVER_USD = _env_float("SCAN_MIN_TURNOVER_USD", 50_000_000.0)
+TIMEMACHINE_REPLAYS = _env_int("TIMEMACHINE_REPLAYS", 10_000)
+
