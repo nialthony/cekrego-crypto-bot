@@ -91,7 +91,7 @@ async def cmd_plan(message: Message):
     status = await message.answer(f"⏳ Menyusun plan {sym} {side}...")
     try:
         zx = _client()
-        candles = await zx.get_klines(sym, interval="5", limit=200)
+        candles = await zx.get_klines(sym, interval="5", limit=288)
         if len(candles) < 20:
             return await status.edit_text("Data candle kurang.")
         rng = scanner.session_range(candles)
@@ -130,7 +130,7 @@ async def cmd_sim(message: Message):
     try:
         zx = _client()
         candles = await zx.get_klines(sym, interval="5", limit=1000)
-        rng = scanner.session_range([k for k in candles][-60:])
+        rng = scanner.session_range(candles)
         if rng is None:
             return await status.edit_text("Range hari ini belum ada.")
         price = candles[-1][4]
@@ -177,13 +177,12 @@ async def cmd_trade(message: Message):
     status = await message.answer(f"⏳ Menyiapkan ticket {sym} {side}...")
     try:
         zx = _client()
-        candles = await zx.get_klines(sym, interval="5", limit=200)
+        candles = await zx.get_klines(sym, interval="5", limit=288)
         rng = scanner.session_range(candles)
         if rng is None:
             return await status.edit_text("Range hari ini belum ada.")
         price = candles[-1][4]
         plan = exitplan.build_plan(sym, side, price, rng=rng, candles=candles)
-        bal = 0.0
         try:
             wallets = await zx.get_wallet_balance()
             for w in wallets:
@@ -191,8 +190,10 @@ async def cmd_trade(message: Message):
                     for c in (w.get("coin") or []):
                         if c.get("coin") == "USDT":
                             bal = float(c.get("walletBalance") or c.get("equity") or 0)
-        except ZoomexError:
-            bal = 0.0
+        except ZoomexError as e:
+            return await status.edit_text(
+                f"❌ Saldo wallet gak kebaca — order dibatalkan demi safety: {e}"
+            )
         order = sizer.size_position(plan, bal or max_loss * 20, max_loss,
                                     leverage=config.DEFAULT_LEVERAGE)
         if order is None:
@@ -246,6 +247,13 @@ async def cb_trade(call: CallbackQuery):
     await call.message.edit_text("📤 Mengirim order ke Zoomex...")
     try:
         zx = _client()
+        # Pastikan leverage akun match yang tertulis di ticket — jangan
+        # biarkan order jalan pakai default akun (bisa jauh lebih tinggi).
+        try:
+            await zx.set_leverage(order["symbol"], order["leverage"])
+        except ZoomexError as e:
+            await call.message.edit_text(f"❌ Set leverage gagal, order dibatalkan: {e}")
+            return
         side = "Buy" if order["side"] == "long" else "Sell"
         res = await zx.place_order(
             order["symbol"], side, str(order["qty"]),

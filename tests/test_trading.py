@@ -89,6 +89,14 @@ class TestScanner(unittest.TestCase):
         self.rng = scanner.session_range(self.candles)
         self.assertEqual(self.rng, (100.0, 110.0))
 
+    def test_range_found_late_in_day(self):
+        # Regression: handler dulu cuma fetch 200 candle (16h40m), jadi
+        # setelah ~16:40 UTC range hari itu gak kecover. 288 candle = 24 jam.
+        late = make_day(0)[80:]  # mulai 06:40 UTC — window 00:00-00:15 hilang
+        self.assertIsNone(scanner.session_range(late))
+        full = make_day(0)  # 288 candle penuh dari 00:00
+        self.assertEqual(scanner.session_range(full), (100.0, 110.0))
+
     def test_triggered_orb(self):
         state, close = scanner.orb_state(self.candles, self.rng)
         self.assertEqual(state, "triggered")
