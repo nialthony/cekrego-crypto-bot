@@ -295,13 +295,14 @@ async def main():
         asyncio.create_task(_maintenance_loop(), name="maintenance_loop"),
     ]
 
-    # Full-auto trading loop: HIDUP cuma kalau AUTO_TRADING_ENABLED=1
-    # DAN keys terisi. Live butuh kill-switch ganda seperti biasa.
-    if _config.AUTO_TRADING_ENABLED and _config.ZOOMEX_API_KEY and _config.ZOOMEX_SECRET_KEY:
+    # Loop AutoTrader hidup kalau keys terisi; ON/OFF-nya via panel
+    # (initial state dari AUTO_TRADING_ENABLED). Live tetap butuh kill-switch ganda.
+    if _config.ZOOMEX_API_KEY and _config.ZOOMEX_SECRET_KEY:
         try:
             await _journal.init(_config.DB_NAME)
         except Exception as e:
             logging.warning(f"Journal init: {e}")
+        _autotrade.runtime["auto_enabled"] = _config.AUTO_TRADING_ENABLED
         trader = _autotrade.AutoTrader(
             make_client=lambda: ZoomexClient(
                 _config.ZOOMEX_API_KEY, _config.ZOOMEX_SECRET_KEY,
@@ -314,12 +315,11 @@ async def main():
         )
         bg_tasks.append(asyncio.create_task(trader.run_forever(), name="autotrader_loop"))
         await _autotrader_notify(
-            f"🤖 AutoTrader AKTIF: {', '.join(at_cfg['symbols'])} | "
-            f"max loss/trade ${at_cfg['max_loss_usdt']} | "
-            f"daily limit ${at_cfg['daily_loss_usdt']} | "
+            f"🎛 Panel: /panel — satu tombol buat semua kontrol trade.\n"
+            f"AutoTrader initial: {'AKTIF' if _config.AUTO_TRADING_ENABLED else 'PAUSE'} | "
             f"{'TESTNET' if _config.ZOOMEX_TESTNET else '⚠️ LIVE ⚠️'}")
     else:
-        logging.info("AutoTrader OFF (AUTO_TRADING_ENABLED != 1 atau keys kosong)")
+        logging.info("AutoTrader loop OFF (keys Zoomex kosong)")
 
     try:
         await dp.start_polling(bot)

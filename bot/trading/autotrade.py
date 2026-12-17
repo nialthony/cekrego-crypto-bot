@@ -23,6 +23,7 @@ from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 from bot.trading import entry as entry_mod
 from bot.trading import exitplan, risk, scanner, sizer, timemachine
+from bot.trading.state import runtime
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +121,7 @@ class AutoTrader:
 
     async def run_forever(self) -> None:
         bar = 5 * 60
+        runtime["loop_running"] = True
         logger.info("AutoTrader start: symbols=%s", self.cfg.get("symbols"))
         while True:
             # align ke menit ke-5 + 3s (pastikan candle closed udah rilis)
@@ -137,6 +139,8 @@ class AutoTrader:
 
     async def tick(self) -> None:
         cfg = self.cfg
+        if not runtime.get("auto_enabled"):
+            return  # dipause dari panel Telegram
         self._reset_if_new_day()
         zx = self._make_client()
         try:

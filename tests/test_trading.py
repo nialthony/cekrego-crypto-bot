@@ -36,6 +36,9 @@ _bt = _types.ModuleType("bot.trading"); _bt.__dict__.update({
     "scanner": scanner, "entry": entry_mod, "exitplan": exitplan,
     "timemachine": timemachine, "sizer": sizer, "risk": risk})
 _sys.modules["bot.trading"] = _bt
+state_mod = _load("bot.trading.state", "bot/trading/state.py")
+import sys as _sys2
+_sys2.modules["bot.trading.state"] = state_mod
 autotrade = _load("autotrade", "bot/trading/autotrade.py")
 
 # zoomex client butuh aiohttp — skip test client kalau gak terinstall
@@ -353,6 +356,19 @@ class TestAutoTrade(unittest.TestCase):
             self.assertTrue(
                 "TM edge" in d["reason"] or "historical replay" in d["reason"],
                 f"unexpected block reason: {d['reason']}")
+
+
+class TestPnlCardAndState(unittest.TestCase):
+    def test_state_defaults(self):
+        state = _load("state_mod", "bot/trading/state.py")
+        self.assertFalse(state.runtime["auto_enabled"])
+        self.assertIn("loop_running", state.runtime)
+
+    def test_negative_amount_format(self):
+        # format minus harus - $ bukan $-
+        f = lambda v: ("+" if v >= 0 else "-") + f"${abs(v):,.2f}"
+        self.assertEqual(f(-0.3), "-$0.30")
+        self.assertEqual(f(0.5), "+$0.50")
 
 
 if __name__ == "__main__":

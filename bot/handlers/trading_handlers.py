@@ -345,3 +345,160 @@ async def cmd_journal(message: Message):
             text += (f"• {t['symbol']} {t['side']} {t['qty']} "
                      f"[{t['status']}] pnl={t['pnl_usdt']}\n")
     await message.reply(text)
+
+
+# ============================================================ TRADE PANEL
+# Satu pintu kontrol: /panel -> satu inline button -> semua kontrol trade.
+
+from aiogram.types import FSInputFile  # noqa: E402
+from bot.trading.state import runtime as _runtime  # noqa: E402
+import tempfile  # noqa: E402
+import os  # noqa: E402
+
+
+def _panel_kb():
+    auto_on = _runtime.get("auto_enabled")
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text=("⏸ Auto: ON" if auto_on else "▶️ Auto: OFF"),
+            callback_data="pnl:toggle_auto")],
+        [InlineKeyboardButton(text="📊 Status", callback_data="pnl:status"),
+         InlineKeyboardButton(text="🚫 Flatten All", callback_data="pnl:flatten")],
+        [InlineKeyboardButton(text="📒 Journal", callback_data="pnl:journal"),
+         InlineKeyboardButton(text="🖼 Share PnL", callback_data="pnl:share")],
+        [InlineKeyboardButton(text="✖️ Tutup", callback_data="pnl:close")],
+    ])
+
+
+def _open_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🎯 Kontrol Trade", callback_data="pnl:open")
+    ]])
+
+
+async def _panel_text() -> str:
+    env = "TESTNET 🧪" if config.ZOOMEX_TESTNET else "⚠️ LIVE ⚠️"
+    loop = "hidup" if _runtime.get("loop_running") else "mati"
+    auto = "ON ▶️" if _runtime.get("auto_enabled") else "OFF ⏸"
+    try:
+        st = await journal.stats(DB_NAME)
+        stat_line = (f"PnL total ${st['pnl_usdt']} | hari ini ${st['pnl_today_usdt']} "
+                     f"| {st['closed']} closed, {st['open']} open")
+    except Exception:
+        stat_line = "Journal kosong/belum siap"
+    return (f"🎛 <b>Trade Panel</b>  ({env})\n"
+            f"AutoTrader: {auto} (loop {loop})\n"
+            f"{stat_line}\n\n"
+            f"Tekan tombol untuk aksi. Auto ON = bot entry sendiri "
+            f"sesuai risk limits; OFF = bot diem total.")
+
+
+@router.message(Command("panel"))
+async def cmd_panel(message: Message):
+    if not _admin_only(message):
+        return
+    await message.answer("🎛", reply_markup=_open_kb())
+
+
+@router.callback_query(F.data == "pnl:open")
+async def cb_panel_open(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.answer()
+    await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
+
+
+@router.callback_query(F.data == "pnl:close")
+async def cb_panel_close(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.message.delete()
+
+
+@router.callback_query(F.data == "pnl:toggle_auto")
+async def cb_toggle_auto(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    _runtime["auto_enabled"] = not _runtime.get("auto_enabled", False)
+    await call.answer(f"AutoTrader {'AKTIF' if _runtime['auto_enabled'] else 'PAUSED'}",
+                      show_alert=False)
+    await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
+
+
+@router.callback_query(F.data == "pnl:status")
+async def cb_panel_status(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.answer("Cek posisi & saldo...")
+    try:
+        zx = _client()
+        positions = [p for p in await zx.get_positions() if float(p.get("size") or 0) > 0]
+        bal = 0.0
+        for w in await zx.get_wallet_balance():
+            if w.get("accountType") == "UNIFIED":
+                for c in (w.get("coin") or []):
+                    if c.get("coin") == "USDT":
+                        bal = float(c.get("walletBalance") or 0)
+        lines = [f"💵 Saldo USDT: <code>{bal:.2f}</code>"]
+        if positions:
+            lines.append(f"📊 Posisi ({len(positions)}):")
+            for p in positions:
+                pnl = float(p.get("curRealisedPnl") or 0)
+                lines.append(f"• <b>{p['symbol']}</b> {p.get('side')} {p.get('size')}"
+                             f" @ {_fmt(float(p.get('avgPrice') or 0))}"
+                             f" ({'+' if pnl >= 0 else ''}${pnl:.2f})")
+        else:
+            lines.append("📭 Gak ada posisi terbuka.")
+        await call.message.answer("\n".join(lines))
+        await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
+    except ZoomexError as e:
+        await call.message.answer(f"❌ {e}")
+
+
+@router.callback_query(F.data == "pnl:flatten")
+async def cb_panel_flatten(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.answer("Flatten semua posisi...")
+    try:
+        zx = _client()
+        positions = [p for p in await zx.get_positions() if float(p.get("size") or 0) > 0]
+        if not positions:
+            return await call.message.answer("📭 Gak ada posisi buat ditutup.")
+        for p in positions:
+            side = "Sell" if p.get("side", "").lower() == "buy" else "Buy"
+            await zx.place_order(p["symbol"], side, str(p["size"]), reduce_only=True)
+            await call.message.answer(
+                f"🚫 Flat {p['symbol']} {p['size']} (reduce-only) terkirim.")
+        await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
+    except ZoomexError as e:
+        await call.message.answer(f"❌ {e}")
+
+
+@router.callback_query(F.data == "pnl:journal")
+async def cb_panel_journal(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.answer()
+    await call.message.answer("Lihat /journal untuk detail lengkap.")
+
+
+@router.callback_query(F.data == "pnl:share")
+async def cb_panel_share(call: CallbackQuery):
+    if not (call.from_user and call.from_user.id == config.ADMIN_ID):
+        return await call.answer("Bukan admin.", show_alert=True)
+    await call.answer("Render kartu PnL...")
+    try:
+        from bot.services import pnl_card
+        st = await journal.stats(DB_NAME)
+        path = os.path.join(tempfile.gettempdir(), "cekrego_pnl.png")
+        out = pnl_card.render_pnl_card(st, path)
+        if not out:
+            return await call.message.answer(
+                "❌ matplotlib gak terinstall: pip install matplotlib")
+        sign = "+" if st["pnl_usdt"] >= 0 else ""
+        caption = (f"📊 CekRego Journal | {st['closed']} trades | "
+                   f"WR {st['win_rate']}% | PnL {sign}${st['pnl_usdt']}")
+        await call.message.answer_photo(FSInputFile(out), caption=caption)
+    except Exception as e:
+        await call.message.answer(f"❌ Render gagal: {e}")
