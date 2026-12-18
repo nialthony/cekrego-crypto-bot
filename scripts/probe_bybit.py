@@ -25,7 +25,10 @@ async def main():
         os.getenv("BYBIT_API_KEY", ""),
         os.getenv("BYBIT_SECRET_KEY", ""),
         testnet=not live,
+        dot_dns_host=os.getenv("DOT_DNS_HOST", ""),
     )
+    if os.getenv("DOT_DNS_HOST"):
+        print(f"[DNS] resolve via DNS-over-TLS: {os.getenv('DOT_DNS_HOST')}")
     env = "MAINNET" if live else "TESTNET"
     print(f"=== Bybit probe ({env}) — {zx.base_url} ===")
     try:

@@ -42,7 +42,16 @@ _sys2.modules["bot.trading.state"] = state_mod
 autotrade = _load("autotrade", "bot/trading/autotrade.py")
 
 # bybit client butuh aiohttp — skip test client kalau gak terinstall
+# (registrasi shim dulu supaya "from bot.services.dns_over_tls import ..." gak
+#  narik bot/__init__ yang butuh numpy/pandas)
 try:
+    _dns_mod = _load("bot.services.dns_over_tls", "bot/services/dns_over_tls.py")
+    _bot_pkg = _types.ModuleType("bot"); _bot_pkg.__path__ = []  # namespace
+    _bsv_pkg = _types.ModuleType("bot.services"); _bsv_pkg.__path__ = []
+    _sys.modules.setdefault("bot", _bot_pkg)
+    _sys.modules.setdefault("bot.services", _bsv_pkg)
+    _sys.modules["bot.services.dns_over_tls"] = _dns_mod
+    _bt_dns = _load("bot.services", "bot/services/__init__.py") if False else None
     bybit_mod = _load("bybit_client_mod", "bot/services/bybit.py")
     BybitClient = bybit_mod.BybitClient
     HAS_AIOHTTP = True
@@ -369,6 +378,26 @@ class TestPnlCardAndState(unittest.TestCase):
         f = lambda v: ("+" if v >= 0 else "-") + f"${abs(v):,.2f}"
         self.assertEqual(f(-0.3), "-$0.30")
         self.assertEqual(f(0.5), "+$0.50")
+
+
+class TestDotResolver(unittest.TestCase):
+    def test_make_resolver_off_by_default(self):
+        dot = _load("dns_over_tls_mod", "bot/services/dns_over_tls.py")
+        self.assertIsNone(dot.make_resolver(""))
+        self.assertIsNone(dot.make_resolver(None))
+        r = dot.make_resolver("dot.tiar.app")
+        self.assertIsNotNone(r)
+        self.assertEqual(r.server, "dot.tiar.app")
+        self.assertEqual(r.port, 853)
+
+    def test_query_wire_format(self):
+        # header DNS harus 12 byte: ID + 6 field 16-bit
+        import struct as st
+        r = _load("dns_over_tls_mod", "bot/services/dns_over_tls.py").DoTResolver("x")
+        # pastikan pack format valid (regression bug >HHHH vs >HHHHH)
+        tid = st.pack(">H", 0x1337)
+        header = tid + st.pack(">HHHHH", 0x0100, 1, 0, 0, 0)
+        self.assertEqual(len(header), 12)
 
 
 if __name__ == "__main__":

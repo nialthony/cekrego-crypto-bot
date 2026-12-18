@@ -20,6 +20,8 @@ from urllib.parse import urlencode
 
 import aiohttp
 
+from bot.services.dns_over_tls import make_resolver
+
 logger = logging.getLogger(__name__)
 
 MAINNET = "https://api.bybit.com"
@@ -39,6 +41,7 @@ class BybitClient:
         testnet: bool = True,
         session: Optional[aiohttp.ClientSession] = None,
         timeout: float = 15.0,
+        dot_dns_host: str = "",
     ):
         self.api_key = (api_key or "").strip()
         self.secret_key = (secret_key or "").strip()
@@ -46,6 +49,9 @@ class BybitClient:
         self._session = session
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self._lock = asyncio.Lock()
+        # Opsional: resolve via DNS-over-TLS (mis. dot.tiar.app) —
+        # aktif kalau DOT_DNS_HOST diisi di env.
+        self._dot_resolver = make_resolver(dot_dns_host or "")
 
     # ------------------------------------------------------------------ auth
     def _sign(self, timestamp: str, payload: str) -> str:
@@ -66,7 +72,13 @@ class BybitClient:
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession(timeout=self._timeout)
+            connector_kwargs: Dict[str, Any] = {}
+            if self._dot_resolver:
+                connector_kwargs["resolver"] = self._dot_resolver
+            self._session = aiohttp.ClientSession(
+                timeout=self._timeout,
+                connector=aiohttp.TCPConnector(**connector_kwargs),
+            )
         return self._session
 
     async def _request(

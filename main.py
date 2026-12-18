@@ -306,7 +306,8 @@ async def main():
         trader = _autotrade.AutoTrader(
             make_client=lambda: BybitClient(
                 _config.BYBIT_API_KEY, _config.BYBIT_SECRET_KEY,
-                testnet=_config.BYBIT_TESTNET),
+                testnet=_config.BYBIT_TESTNET,
+                dot_dns_host=_config.DOT_DNS_HOST),
             notify=_autotrader_notify,
             cfg=at_cfg,
             journal_stats=_journal.stats,

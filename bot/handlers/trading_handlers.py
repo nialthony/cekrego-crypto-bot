@@ -32,7 +32,8 @@ _pending: Dict[int, Dict] = {}  # chat_id -> order draft menunggu konfirmasi
 
 def _client() -> BybitClient:
     return BybitClient(config.BYBIT_API_KEY, config.BYBIT_SECRET_KEY,
-                         testnet=config.BYBIT_TESTNET)
+                        testnet=config.BYBIT_TESTNET,
+                        dot_dns_host=config.DOT_DNS_HOST)
 
 
 def _admin_only(message: Message) -> bool:

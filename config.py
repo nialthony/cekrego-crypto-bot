@@ -78,6 +78,7 @@ ALPHA_SCANNER_ENABLED = str(os.getenv("ALPHA_SCANNER_ENABLED", "1")).strip().low
 BYBIT_API_KEY = os.getenv("BYBIT_API_KEY", "").strip()
 BYBIT_SECRET_KEY = os.getenv("BYBIT_SECRET_KEY", "").strip()
 # SAFETY: default testnet. Set BYBIT_TESTNET=0 untuk live (harus disengaja).
+DOT_DNS_HOST = os.getenv("DOT_DNS_HOST", "").strip()  # mis. dot.tiar.app (DoT 853)
 BYBIT_TESTNET = str(os.getenv("BYBIT_TESTNET", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
 # Kill-switch kedua: order live cuma jalan kalau TRADING_LIVE_ENABLED=1
 TRADING_LIVE_ENABLED = str(os.getenv("TRADING_LIVE_ENABLED", "0")).strip().lower() in ("1", "true", "yes", "y", "on")
