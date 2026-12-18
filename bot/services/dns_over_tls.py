@@ -54,6 +54,10 @@ class DoTResolver:
                     if not chunk:
                         raise OSError("DoT: respons putus")
                     data += chunk
+        return self._parse_a_records(data, host)
+
+    @staticmethod
+    def _parse_a_records(data: bytes, host: str = "") -> List[str]:
         ips, i = [], 12
         while data[i] != 0:
             i += data[i] + 1
@@ -72,7 +76,7 @@ class DoTResolver:
                 ips.append(socket.inet_ntoa(data[i:i + 4]))
             i += rdlen
         if not ips:
-            raise OSError(f"DoT: gak ada A record utk {host}")
+            raise OSError(f"DoT/DoH: gak ada A record utk {host}")
         return ips
 
     async def resolve(self, host: str, port: int = 0, family: int = 0):
@@ -96,9 +100,41 @@ class DoTResolver:
         ]
 
 
+class DoHResolver(DoTResolver):
+    """DNS-over-HTTPS (RFC 8484, POST wire format) — jalan di port 443,
+    cocok buat ISP yang blokir port 853 (DoT)."""
+
+    def __init__(self, url: str, timeout: float = 8.0):
+        # server/port gak dipakai (URL lengkap yang dipakai), tapi jaga bentuk
+        super().__init__(server="", port=443, timeout=timeout)
+        self.url = url
+
+    def _query_ip(self, host: str) -> List[str]:
+        import urllib.request
+        tid = struct.pack(">H", int.from_bytes(b"\x13\x38", "big"))
+        header = tid + struct.pack(">HHHHH", 0x0100, 1, 0, 0, 0)
+        q = b"".join(bytes([len(p)]) + p.encode() for p in host.split(".")) + b"\x00"
+        q += struct.pack(">HH", 1, 1)  # A, IN
+        msg = header + q
+        req = urllib.request.Request(
+            self.url, data=msg,
+            headers={"content-type": "application/dns-message"},
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            data = r.read()
+        return self._parse_a_records(data)
+
+
 def make_resolver(dot_host: Optional[str]):
-    """Return DoTResolver kalau dot_host diisi, None kalau gak (pakai default OS)."""
+    """Return resolver kalau dot_host diisi, None kalau gak (pakai default OS).
+
+    Format: "dot.tiar.app" -> DoT port 853
+            "https://doh.tiar.app/dns-query" -> DoH port 443 (RFC 8484)
+    """
     if not dot_host:
         return None
+    if dot_host.lower().startswith("https://"):
+        logger.info("DNS-over-HTTPS aktif via %s", dot_host)
+        return DoHResolver(dot_host)
     logger.info("DNS-over-TLS aktif via %s", dot_host)
     return DoTResolver(dot_host)

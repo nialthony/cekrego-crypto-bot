@@ -387,8 +387,13 @@ class TestDotResolver(unittest.TestCase):
         self.assertIsNone(dot.make_resolver(None))
         r = dot.make_resolver("dot.tiar.app")
         self.assertIsNotNone(r)
+        self.assertEqual(type(r).__name__, "DoTResolver")
         self.assertEqual(r.server, "dot.tiar.app")
         self.assertEqual(r.port, 853)
+        # DoH: https:// prefix -> DoHResolver port 443
+        h = dot.make_resolver("https://doh.tiar.app/dns-query")
+        self.assertEqual(type(h).__name__, "DoHResolver")
+        self.assertEqual(h.url, "https://doh.tiar.app/dns-query")
 
     def test_query_wire_format(self):
         # header DNS harus 12 byte: ID + 6 field 16-bit
