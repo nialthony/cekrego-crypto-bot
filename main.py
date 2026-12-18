@@ -14,7 +14,7 @@ from bot import services, database
 
 # Full-auto trading (opsional, default OFF)
 import config as _config
-from bot.services.zoomex import ZoomexClient
+from bot.services.bybit import BybitClient
 from bot.trading import autotrade as _autotrade
 from bot.trading import journal as _journal
 
@@ -297,16 +297,16 @@ async def main():
 
     # Loop AutoTrader hidup kalau keys terisi; ON/OFF-nya via panel
     # (initial state dari AUTO_TRADING_ENABLED). Live tetap butuh kill-switch ganda.
-    if _config.ZOOMEX_API_KEY and _config.ZOOMEX_SECRET_KEY:
+    if _config.BYBIT_API_KEY and _config.BYBIT_SECRET_KEY:
         try:
             await _journal.init(_config.DB_NAME)
         except Exception as e:
             logging.warning(f"Journal init: {e}")
         _autotrade.runtime["auto_enabled"] = _config.AUTO_TRADING_ENABLED
         trader = _autotrade.AutoTrader(
-            make_client=lambda: ZoomexClient(
-                _config.ZOOMEX_API_KEY, _config.ZOOMEX_SECRET_KEY,
-                testnet=_config.ZOOMEX_TESTNET),
+            make_client=lambda: BybitClient(
+                _config.BYBIT_API_KEY, _config.BYBIT_SECRET_KEY,
+                testnet=_config.BYBIT_TESTNET),
             notify=_autotrader_notify,
             cfg=at_cfg,
             journal_stats=_journal.stats,
@@ -317,9 +317,9 @@ async def main():
         await _autotrader_notify(
             f"🎛 Panel: /panel — satu tombol buat semua kontrol trade.\n"
             f"AutoTrader initial: {'AKTIF' if _config.AUTO_TRADING_ENABLED else 'PAUSE'} | "
-            f"{'TESTNET' if _config.ZOOMEX_TESTNET else '⚠️ LIVE ⚠️'}")
+            f"{'TESTNET' if _config.BYBIT_TESTNET else '⚠️ LIVE ⚠️'}")
     else:
-        logging.info("AutoTrader loop OFF (keys Zoomex kosong)")
+        logging.info("AutoTrader loop OFF (keys Bybit kosong)")
 
     try:
         await dp.start_polling(bot)

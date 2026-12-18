@@ -1,5 +1,5 @@
 # tests/test_trading.py
-"""Offline tests untuk bot/trading/* dan client Zoomex (tanpa network).
+"""Offline tests untuk bot/trading/* dan client Bybit (tanpa network).
 
 Fixture candle sintetis deterministik: 1 hari range 100-110 lalu
 breakout close di atas 110.
@@ -41,10 +41,10 @@ import sys as _sys2
 _sys2.modules["bot.trading.state"] = state_mod
 autotrade = _load("autotrade", "bot/trading/autotrade.py")
 
-# zoomex client butuh aiohttp — skip test client kalau gak terinstall
+# bybit client butuh aiohttp — skip test client kalau gak terinstall
 try:
-    zoomex_mod = _load("zoomex_client_mod", "bot/services/zoomex.py")
-    ZoomexClient = zoomex_mod.ZoomexClient
+    bybit_mod = _load("bybit_client_mod", "bot/services/bybit.py")
+    BybitClient = bybit_mod.BybitClient
     HAS_AIOHTTP = True
 except ImportError:
     HAS_AIOHTTP = False
@@ -73,10 +73,10 @@ def make_day(day_index: int, base: float = 100.0, breakout: bool = True):
 
 
 @unittest.skipUnless(HAS_AIOHTTP, "aiohttp tidak terinstall")
-class TestZoomexClient(unittest.TestCase):
+class TestBybitClient(unittest.TestCase):
     def test_signature_matches_doc_algorithm(self):
         # sign = hmac_sha256(timestamp + key + recv_window + payload)
-        c = ZoomexClient("key123", "secret456", testnet=True)
+        c = BybitClient("key123", "secret456", testnet=True)
         sig = c._sign("1672211928338", '{"a":1}')
         import hashlib, hmac as h
         expect = h.new(b"secret456", b"1672211928338key1235000" + b'{"a":1}',
@@ -84,12 +84,12 @@ class TestZoomexClient(unittest.TestCase):
         self.assertEqual(sig, expect)
 
     def test_sign_string_uses_exact_concat(self):
-        c = ZoomexClient("k", "s", testnet=True)
+        c = BybitClient("k", "s", testnet=True)
         self.assertEqual(len(c._sign("1", "x")), 64)  # hex sha256
 
     def test_base_urls(self):
-        self.assertIn("testnet", ZoomexClient("k", "s", testnet=True).base_url)
-        self.assertNotIn("testnet", ZoomexClient("k", "s", testnet=False).base_url)
+        self.assertIn("testnet", BybitClient("k", "s", testnet=True).base_url)
+        self.assertNotIn("testnet", BybitClient("k", "s", testnet=False).base_url)
 
 
 class TestScanner(unittest.TestCase):

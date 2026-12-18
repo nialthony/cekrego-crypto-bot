@@ -1,13 +1,13 @@
-# bot/services/zoomex.py
-"""Zoomex v3 REST client (async, aiohttp).
+# bot/services/bybit.py
+"""Bybit v5 REST client (async, aiohttp).
 
 Auth: HMAC-SHA256, headers X-BAPI-API-KEY / X-BAPI-SIGN / X-BAPI-TIMESTAMP /
 X-BAPI-RECV-WINDOW / X-BAPI-SIGN-TYPE: 2.
 Sign string (POST) = timestamp + api_key + recv_window + json_payload
 Sign string (GET)  = timestamp + api_key + recv_window + query_string
 
-Docs: https://zoomexglobal.github.io/docs/v3/
-Mainnet: https://openapi.zoomex.com   Testnet: https://openapi-testnet.zoomex.com
+Docs: https://bybit-exchange.github.io/docs/v5/intro
+Mainnet: https://api.bybit.com   Testnet: https://api-testnet.bybit.com
 """
 import asyncio
 import hashlib
@@ -22,16 +22,16 @@ import aiohttp
 
 logger = logging.getLogger(__name__)
 
-MAINNET = "https://openapi.zoomex.com"
-TESTNET = "https://openapi-testnet.zoomex.com"
+MAINNET = "https://api.bybit.com"
+TESTNET = "https://api-testnet.bybit.com"
 RECV_WINDOW = "5000"
 
 
-class ZoomexError(Exception):
+class BybitError(Exception):
     """Raised when the API answers with retCode != 0 or transport fails."""
 
 
-class ZoomexClient:
+class BybitClient:
     def __init__(
         self,
         api_key: str,
@@ -83,7 +83,7 @@ class ZoomexClient:
         headers: Dict[str, str] = {}
         if signed:
             if not self.api_key or not self.secret_key:
-                raise ZoomexError("ZOOMEX_API_KEY / ZOOMEX_SECRET_KEY belum diisi di .env")
+                raise BybitError("BYBIT_API_KEY / BYBIT_SECRET_KEY belum diisi di .env")
             ts = str(int(time.time() * 1000))
             headers = self._headers(ts, payload if body else query)
 
@@ -95,10 +95,10 @@ class ZoomexClient:
             ) as resp:
                 text = await resp.text()
                 if resp.status != 200:
-                    raise ZoomexError(f"HTTP {resp.status}: {text[:200]}")
+                    raise BybitError(f"HTTP {resp.status}: {text[:200]}")
                 data = json.loads(text)
         if data.get("retCode") not in (0, None):
-            raise ZoomexError(f"retCode={data.get('retCode')} retMsg={data.get('retMsg')}")
+            raise BybitError(f"retCode={data.get('retCode')} retMsg={data.get('retMsg')}")
         return data.get("result", {})
 
     # --------------------------------------------------------------- market
@@ -107,7 +107,7 @@ class ZoomexClient:
         start: Optional[int] = None, end: Optional[int] = None,
     ) -> List[Tuple[int, float, float, float, float]]:
         """Return candles oldest-first: [(start_ms, open, high, low, close), ...]"""
-        res = await self._request("GET", "/cloud/trade/v3/market/kline", params={
+        res = await self._request("GET", "/v5/market/kline", params={
             "category": "linear", "symbol": symbol, "interval": interval,
             "limit": limit, "start": start, "end": end,
         })
@@ -119,14 +119,14 @@ class ZoomexClient:
         return out
 
     async def get_tickers(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
-        res = await self._request("GET", "/cloud/trade/v3/market/tickers", params={
+        res = await self._request("GET", "/v5/market/tickers", params={
             "category": "linear", "symbol": symbol,
         })
         return res.get("list", [])
 
     async def get_instruments(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
-        res = await self._request("GET", "/cloud/trade/v3/market/instruments-info", params={
-            "category": "linear", "symbol": symbol,
+        res = await self._request("GET", "/v5/market/instruments-info", params={
+            "category": "linear", "symbol": symbol, "limit": 100,
         })
         return res.get("list", [])
 
@@ -153,29 +153,29 @@ class ZoomexClient:
         if reduce_only:
             body["reduceOnly"] = True
         return await self._request(
-            "POST", "/cloud/trade/v3/order/create", body=body, signed=True
+            "POST", "/v5/order/create", body=body, signed=True
         )
 
     async def cancel_all(self, symbol: str) -> Dict[str, Any]:
-        return await self._request("POST", "/cloud/trade/v3/order/cancel-all",
+        return await self._request("POST", "/v5/order/cancel-all",
                                   body={"category": "linear", "symbol": symbol},
                                   signed=True)
 
     async def get_positions(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
-        res = await self._request("GET", "/cloud/trade/v3/position/list", params={
+        res = await self._request("GET", "/v5/position/list", params={
             "category": "linear", "symbol": symbol,
         }, signed=True)
         return res.get("list", [])
 
-    async def get_wallet_balance(self) -> List[Dict[str, Any]]:
-        res = await self._request("GET", "/cloud/trade/v3/account/wallet-balance", params={
-            "accountType": "UNIFIED",
+    async def get_wallet_balance(self, coin: Optional[str] = None) -> List[Dict[str, Any]]:
+        res = await self._request("GET", "/v5/account/wallet-balance", params={
+            "accountType": "UNIFIED", "coin": coin,
         }, signed=True)
         return res.get("list", [])
 
     async def set_leverage(self, symbol: str, leverage: int) -> Dict[str, Any]:
         return await self._request(
-            "POST", "/cloud/trade/v3/position/set-leverage",
+            "POST", "/v5/position/set-leverage",
             body={"category": "linear", "symbol": symbol,
                   "buyLeverage": str(leverage), "sellLeverage": str(leverage)},
             signed=True,

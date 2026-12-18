@@ -10,7 +10,7 @@ DESAIN SAFETY (gak bisa dinego):
 - Daily halt: daily loss limit / max trades -> loop diem sampai 00:00 UTC.
 - Max hold: posisi yang lebih lama dari AUTO_MAX_HOLD_MIN di-close
   reduce-only (hindari funding fee & overnight risk).
-- SL/TP nempel di engine Zoomex — bot mati pun posisi tetep ketutup.
+- SL/TP nempel di engine Bybit — bot mati pun posisi tetep ketutup.
 
 evaluate_tick() murni stdlib dan dites offline; AutoTrader cuma bungkus
 I/O (kline, wallet, order, notifikasi).
@@ -104,7 +104,7 @@ class AutoTrader:
     def __init__(self, make_client: Callable, notify: Notify,
                  cfg: Dict, journal_stats: Callable, log_trade: Callable,
                  db_path: str):
-        self._make_client = make_client          # () -> ZoomexClient
+        self._make_client = make_client          # () -> BybitClient
         self._notify = notify                    # async fn(str)
         self.cfg = cfg
         self._journal_stats = journal_stats      # async fn(db_path) -> dict
