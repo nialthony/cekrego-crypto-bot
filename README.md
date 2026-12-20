@@ -149,9 +149,9 @@ python main.py
 Proyek ini dilisensikan di bawah **MIT License** — lihat file [LICENSE](LICENSE) untuk detail selengkapnya.
 
 
-## 🎯 Day-Trading Pipeline (Bybit Futures)
+## 🎯 Day-Trading Pipeline (OKX Futures)
 
-Port dari [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill), disambungkan ke **Bybit USDT-Perpetual** via API v3.
+Port dari [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill), disambungkan ke **OKX USDT-Perpetual** via API v3.
 
 ```
 /scan -> /plan -> /sim -> /trade -> /positions -> /journal
@@ -163,14 +163,14 @@ Port dari [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill
 | `/plan <SYM> [short]` | Entry timer + exit plan (stop OR-mid/ATR, target 1R) |
 | `/sim <SYM> [short]` | Time Machine: 10.000 replay Monte Carlo + historical replay |
 | `/trade <SYM> <long\|short> [max_loss]` | Sizing otomatis + risk gate + konfirmasi 2-langkah |
-| `/positions` | Posisi terbuka Bybit |
+| `/positions` | Posisi terbuka OKX |
 | `/close <SYM>` | Market close posisi (reduce-only) |
 | `/journal` | Statistik win rate, PnL, daily loss |
 
 **Keamanan bertingkat:**
-- Default **testnet** (`BYBIT_TESTNET=1`). Live butuh dua flag disengaja: `BYBIT_TESTNET=0` **dan** `TRADING_LIVE_ENABLED=1`.
+- Default **testnet** (`OKX_TESTNET=1`). Live butuh dua flag disengaja: `OKX_TESTNET=0` **dan** `TRADING_LIVE_ENABLED=1`.
 - Order live **tidak pernah** terkirim tanpa risk gate PASS (`MAX_LOSS_PER_TRADE`, `DAILY_LOSS_LIMIT`, `MAX_TRADES_PER_DAY`, `MAX_LEVERAGE`, `MIN_REWARD_RISK`) **dan** tombol konfirmasi ✅ di Telegram.
-- Bracket order: satu call dengan SL/TP attached (`stopLoss`/`takeProfit` native Bybit).
+- Bracket order: satu call dengan SL/TP attached (`stopLoss`/`takeProfit` native OKX).
 - Semua trade tercatat di SQLite (`trades`) via modul journal.
 
 **Bukan nasihat keuangan.** Futures + leverage = risiko likuidasi. Time Machine adalah simulasi dari riwayat, bukan prediksi. Mulai dari testnet dulu.

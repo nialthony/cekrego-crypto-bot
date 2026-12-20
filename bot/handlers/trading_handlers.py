@@ -1,12 +1,12 @@
 # bot/handlers/trading_handlers.py
-"""Handler Telegram untuk pipeline day-trading Bybit.
+"""Handler Telegram untuk pipeline day-trading OKX.
 
 Commands (khusus ADMIN):
   /scan            - scan ORB seluruh USDT-perp likuid
   /plan <SYM> [short] - entry timer + exit plan (stop/target) untuk symbol
   /sim <SYM> [short]  - Time Machine: odds sebelum risk
   /trade <SYM> <long|short> [max_loss_usdt] - sizing + risk gate + konfirmasi 2 langkah
-  /positions       - posisi terbuka di Bybit
+  /positions       - posisi terbuka di OKX
   /close <SYM>     - market close posisi (reduce-only)
   /journal         - statistik trade journal
 """
@@ -19,7 +19,7 @@ from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 
 import config
-from bot.services.bybit import BybitClient, BybitError
+from bot.services.okx import OKXClient, OKXError
 from bot.trading import scanner, entry as entry_mod, exitplan, timemachine, sizer, risk, journal
 
 logger = logging.getLogger(__name__)
@@ -30,9 +30,10 @@ DB_NAME = getattr(config, "DB_NAME", "crypto_bot.db")
 _pending: Dict[int, Dict] = {}  # chat_id -> order draft menunggu konfirmasi
 
 
-def _client() -> BybitClient:
-    return BybitClient(config.BYBIT_API_KEY, config.BYBIT_SECRET_KEY,
-                        testnet=config.BYBIT_TESTNET,
+def _client() -> OKXClient:
+    return OKXClient(config.OKX_API_KEY, config.OKX_SECRET_KEY,
+                        passphrase=config.OKX_PASSPHRASE,
+                        testnet=config.OKX_TESTNET,
                         dot_dns_host=config.DOT_DNS_HOST)
 
 
@@ -60,7 +61,7 @@ async def cmd_scan(message: Message):
         for t in cands:
             try:
                 klines[t["symbol"]] = await zx.get_klines(t["symbol"], interval="5", limit=60)
-            except BybitError:
+            except OKXError:
                 continue
         hits = scanner.scan_orb(tickers, klines,
                                 min_turnover_usd=config.SCAN_MIN_TURNOVER_USD)
@@ -76,8 +77,8 @@ async def cmd_scan(message: Message):
         lines.append("")
         lines.append("Lanjut: /plan <symbol> buat cek entry & exit plan.")
         await status.edit_text("\n".join(lines))
-    except BybitError as e:
-        await status.edit_text(f"❌ Bybit error: {e}")
+    except OKXError as e:
+        await status.edit_text(f"❌ OKX error: {e}")
 
 
 @router.message(Command("plan"))
@@ -102,7 +103,7 @@ async def cmd_plan(message: Message):
         lo, hi = rng
         plan = exitplan.build_plan(sym, side, state["trigger_price"] or candles[-1][4],
                                   rng=rng, candles=candles)
-        env_mode = "TESTNET 🧪" if config.BYBIT_TESTNET else "LIVE ⚠️"
+        env_mode = "TESTNET 🧪" if config.OKX_TESTNET else "LIVE ⚠️"
         text = (
             f"📋 <b>Plan {sym} {side.upper()}</b>  ({env_mode})\n"
             f"Range 00UTC: {_fmt(lo)} – {_fmt(hi)}\n"
@@ -114,7 +115,7 @@ async def cmd_plan(message: Message):
             f"Simulasi dulu? /sim {sym}" + (" short" if side == "short" else "")
         )
         await status.edit_text(text)
-    except (BybitError, ValueError) as e:
+    except (OKXError, ValueError) as e:
         await status.edit_text(f"❌ {e}")
 
 
@@ -152,7 +153,7 @@ async def cmd_sim(message: Message):
             f"<i>Simulasi ≠ prediksi. Live ≠ testnet.</i>"
         )
         await status.edit_text(text)
-    except (BybitError, ValueError) as e:
+    except (OKXError, ValueError) as e:
         await status.edit_text(f"❌ {e}")
 
 
@@ -169,11 +170,11 @@ async def cmd_trade(message: Message):
     if side not in ("long", "short", "buy", "sell"):
         return await message.reply("Side harus long/buy atau short/sell.")
     side = "long" if side in ("long", "buy") else "short"
-    live_wanted = not config.BYBIT_TESTNET
+    live_wanted = not config.OKX_TESTNET
     if live_wanted and not config.TRADING_LIVE_ENABLED:
         return await message.reply(
             "🔒 Live trading OFF (TRADING_LIVE_ENABLED=0). "
-            "Set BYBIT_TESTNET=1 dulu, atau aktifin flag-nya kalau emang yakin."
+            "Set OKX_TESTNET=1 dulu, atau aktifin flag-nya kalau emang yakin."
         )
     status = await message.answer(f"⏳ Menyiapkan ticket {sym} {side}...")
     try:
@@ -191,7 +192,7 @@ async def cmd_trade(message: Message):
                     for c in (w.get("coin") or []):
                         if c.get("coin") == "USDT":
                             bal = float(c.get("walletBalance") or c.get("equity") or 0)
-        except BybitError as e:
+        except OKXError as e:
             return await status.edit_text(
                 f"❌ Saldo wallet gak kebaca — order dibatalkan demi safety: {e}"
             )
@@ -212,7 +213,7 @@ async def cmd_trade(message: Message):
         )
         if not passed:
             return await status.edit_text("🚫 <b>RISK: BLOCK</b>\n• " + "\n• ".join(reasons))
-        env_mode = "TESTNET 🧪" if config.BYBIT_TESTNET else "⚠️ LIVE ⚠️"
+        env_mode = "TESTNET 🧪" if config.OKX_TESTNET else "⚠️ LIVE ⚠️"
         ticket = (
             f"🎫 <b>Ticket {sym} {side.upper()}</b> ({env_mode})\n"
             f"Qty: <code>{order['qty']}</code> @ ~{_fmt(order['entry'])}\n"
@@ -228,7 +229,7 @@ async def cmd_trade(message: Message):
             InlineKeyboardButton(text="❌ Batal", callback_data="trade:no"),
         ]])
         await status.edit_text(ticket, reply_markup=kb)
-    except (BybitError, ValueError) as e:
+    except (OKXError, ValueError) as e:
         await status.edit_text(f"❌ {e}")
 
 
@@ -245,14 +246,14 @@ async def cb_trade(call: CallbackQuery):
     if call.data != f"trade:yes:{order['symbol']}":
         return await call.answer("Symbol gak cocok, batal.", show_alert=True)
     await call.answer()
-    await call.message.edit_text("📤 Mengirim order ke Bybit...")
+    await call.message.edit_text("📤 Mengirim order ke OKX...")
     try:
         zx = _client()
         # Pastikan leverage akun match yang tertulis di ticket — jangan
         # biarkan order jalan pakai default akun (bisa jauh lebih tinggi).
         try:
             await zx.set_leverage(order["symbol"], order["leverage"])
-        except BybitError as e:
+        except OKXError as e:
             await call.message.edit_text(f"❌ Set leverage gagal, order dibatalkan: {e}")
             return
         side = "Buy" if order["side"] == "long" else "Sell"
@@ -263,15 +264,15 @@ async def cb_trade(call: CallbackQuery):
         )
         await journal.log_trade(DB_NAME, {
             **order, "order_id": str(res.get("orderId", "")),
-            "testnet": config.BYBIT_TESTNET,
+            "testnet": config.OKX_TESTNET,
             "note": "bracket SL/TP attached",
         })
         await call.message.edit_text(
-            f"✅ Order terkirim {'(TESTNET)' if config.BYBIT_TESTNET else '(LIVE!)'}\n"
+            f"✅ Order terkirim {'(TESTNET)' if config.OKX_TESTNET else '(LIVE!)'}\n"
             f"OrderId: <code>{res.get('orderId', '?')}</code>\n"
             f"SL/TP attached: {_fmt(order['stop'])} / {_fmt(order['target'])}"
         )
-    except BybitError as e:
+    except OKXError as e:
         await call.message.edit_text(f"❌ Order gagal: {e}")
     finally:
         _pending.pop(call.message.chat.id, None)
@@ -287,7 +288,7 @@ async def cmd_positions(message: Message):
         live = [p for p in positions if float(p.get("size") or 0) > 0]
         if not live:
             return await message.reply("📭 Gak ada posisi terbuka.")
-        lines = ["📊 <b>Posisi Bybit</b>", ""]
+        lines = ["📊 <b>Posisi OKX</b>", ""]
         for p in live:
             pnl = float(p.get("curRealisedPnl") or 0)
             lines.append(
@@ -296,7 +297,7 @@ async def cmd_positions(message: Message):
                 f"({'+' if pnl >= 0 else ''}${pnl:.2f})"
             )
         await message.reply("\n".join(lines))
-    except BybitError as e:
+    except OKXError as e:
         await message.reply(f"❌ {e}")
 
 
@@ -318,7 +319,7 @@ async def cmd_close(message: Message):
         side = "Sell" if p.get("side", "").lower() == "buy" else "Buy"
         await zx.place_order(sym, side, str(p["size"]), reduce_only=True)
         await message.reply(f"✅ Market close {sym} {p['size']} terkirim (reduce-only).")
-    except BybitError as e:
+    except OKXError as e:
         await message.reply(f"❌ {e}")
 
 
@@ -378,7 +379,7 @@ def _open_kb():
 
 
 async def _panel_text() -> str:
-    env = "TESTNET 🧪" if config.BYBIT_TESTNET else "⚠️ LIVE ⚠️"
+    env = "TESTNET 🧪" if config.OKX_TESTNET else "⚠️ LIVE ⚠️"
     loop = "hidup" if _runtime.get("loop_running") else "mati"
     auto = "ON ▶️" if _runtime.get("auto_enabled") else "OFF ⏸"
     try:
@@ -452,7 +453,7 @@ async def cb_panel_status(call: CallbackQuery):
             lines.append("📭 Gak ada posisi terbuka.")
         await call.message.answer("\n".join(lines))
         await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
-    except BybitError as e:
+    except OKXError as e:
         await call.message.answer(f"❌ {e}")
 
 
@@ -472,7 +473,7 @@ async def cb_panel_flatten(call: CallbackQuery):
             await call.message.answer(
                 f"🚫 Flat {p['symbol']} {p['size']} (reduce-only) terkirim.")
         await call.message.edit_text(await _panel_text(), reply_markup=_panel_kb())
-    except BybitError as e:
+    except OKXError as e:
         await call.message.answer(f"❌ {e}")
 
 

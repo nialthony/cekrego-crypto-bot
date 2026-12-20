@@ -74,12 +74,13 @@ DB_NAME = "crypto_bot.db"
 ALPHA_CHANNEL = os.getenv("ALPHA_CHANNEL", "@cekrego").strip() or "@cekrego"
 ALPHA_SCANNER_ENABLED = str(os.getenv("ALPHA_SCANNER_ENABLED", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
 
-# ============================================================ Bybit Trading
-BYBIT_API_KEY = os.getenv("BYBIT_API_KEY", "").strip()
-BYBIT_SECRET_KEY = os.getenv("BYBIT_SECRET_KEY", "").strip()
-# SAFETY: default testnet. Set BYBIT_TESTNET=0 untuk live (harus disengaja).
+# ============================================================ OKX Trading
+OKX_API_KEY = os.getenv("OKX_API_KEY", "").strip()
+OKX_SECRET_KEY = os.getenv("OKX_SECRET_KEY", "").strip()
+OKX_PASSPHRASE = os.getenv("OKX_PASSPHRASE", "").strip()
+# SAFETY: default testnet. Set OKX_TESTNET=0 untuk live (harus disengaja).
 DOT_DNS_HOST = os.getenv("DOT_DNS_HOST", "").strip()  # mis. dot.tiar.app (DoT 853)
-BYBIT_TESTNET = str(os.getenv("BYBIT_TESTNET", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
+OKX_TESTNET = str(os.getenv("OKX_TESTNET", "1")).strip().lower() in ("1", "true", "yes", "y", "on")
 # Kill-switch kedua: order live cuma jalan kalau TRADING_LIVE_ENABLED=1
 TRADING_LIVE_ENABLED = str(os.getenv("TRADING_LIVE_ENABLED", "0")).strip().lower() in ("1", "true", "yes", "y", "on")
 

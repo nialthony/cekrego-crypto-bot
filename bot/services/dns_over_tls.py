@@ -1,5 +1,5 @@
 # bot/services/dns_over_tls.py
-"""Resolver DNS-over-TLS untuk BybitClient (opsional, via env DOT_DNS_HOST).
+"""Resolver DNS-over-TLS/HTTPS untuk client exchange (opsional, via env DOT_DNS_HOST).
 
 Buat VPS di region yang ISP-nya nge-racun DNS domain CEX (umum di ID):
 set DOT_DNS_HOST=dot.tiar.app di .env, dan semua lookup domain exchange

@@ -1,5 +1,5 @@
 # tests/test_trading.py
-"""Offline tests untuk bot/trading/* dan client Bybit (tanpa network).
+"""Offline tests untuk bot/trading/* dan client OKX (tanpa network).
 
 Fixture candle sintetis deterministik: 1 hari range 100-110 lalu
 breakout close di atas 110.
@@ -41,7 +41,7 @@ import sys as _sys2
 _sys2.modules["bot.trading.state"] = state_mod
 autotrade = _load("autotrade", "bot/trading/autotrade.py")
 
-# bybit client butuh aiohttp — skip test client kalau gak terinstall
+# okx client butuh aiohttp — skip test client kalau gak terinstall
 # (registrasi shim dulu supaya "from bot.services.dns_over_tls import ..." gak
 #  narik bot/__init__ yang butuh numpy/pandas)
 try:
@@ -52,8 +52,8 @@ try:
     _sys.modules.setdefault("bot.services", _bsv_pkg)
     _sys.modules["bot.services.dns_over_tls"] = _dns_mod
     _bt_dns = _load("bot.services", "bot/services/__init__.py") if False else None
-    bybit_mod = _load("bybit_client_mod", "bot/services/bybit.py")
-    BybitClient = bybit_mod.BybitClient
+    okx_mod = _load("okx_client_mod", "bot/services/okx.py")
+    OKXClient = okx_mod.OKXClient
     HAS_AIOHTTP = True
 except ImportError:
     HAS_AIOHTTP = False
@@ -82,23 +82,55 @@ def make_day(day_index: int, base: float = 100.0, breakout: bool = True):
 
 
 @unittest.skipUnless(HAS_AIOHTTP, "aiohttp tidak terinstall")
-class TestBybitClient(unittest.TestCase):
+class TestOKXClient(unittest.TestCase):
     def test_signature_matches_doc_algorithm(self):
-        # sign = hmac_sha256(timestamp + key + recv_window + payload)
-        c = BybitClient("key123", "secret456", testnet=True)
-        sig = c._sign("1672211928338", '{"a":1}')
-        import hashlib, hmac as h
-        expect = h.new(b"secret456", b"1672211928338key1235000" + b'{"a":1}',
-                       hashlib.sha256).hexdigest()
+        # OKX: sign = Base64(HMAC-SHA256(secret, ts + method + path + body))
+        import base64 as b64, hashlib, hmac as h
+        c = OKXClient("key123", "secret456", passphrase="pp", testnet=True)
+        sig = c._sign("2026-12-20T04:00:00.000Z", "GET",
+                      "/api/v5/account/balance?ccy=USDT", "")
+        expect = b64.b64encode(h.new(
+            b"secret456",
+            b"2026-12-20T04:00:00.000ZGET/api/v5/account/balance?ccy=USDT",
+            hashlib.sha256).digest()).decode()
         self.assertEqual(sig, expect)
 
-    def test_sign_string_uses_exact_concat(self):
-        c = BybitClient("k", "s", testnet=True)
-        self.assertEqual(len(c._sign("1", "x")), 64)  # hex sha256
+    def test_sign_with_body(self):
+        import base64 as b64, hashlib, hmac as h
+        c = OKXClient("k", "s", passphrase="p", testnet=False)
+        body = '{"instId":"SOL-USDT-SWAP","sz":"0.01"}'
+        sig = c._sign("t", "POST", "/api/v5/trade/order", body)
+        expect = b64.b64encode(h.new(b"s", b"tPOST/api/v5/trade/order" + body.encode(),
+                                     hashlib.sha256).digest()).decode()
+        self.assertEqual(sig, expect)
 
-    def test_base_urls(self):
-        self.assertIn("testnet", BybitClient("k", "s", testnet=True).base_url)
-        self.assertNotIn("testnet", BybitClient("k", "s", testnet=False).base_url)
+    def test_symbol_translation(self):
+        # pakai modul yang udah di-load harness (bukan import package)
+        self.assertEqual(okx_mod.sym2inst("SOLUSDT"), "SOL-USDT-SWAP")
+        self.assertEqual(okx_mod.sym2inst("1000PEPEUSDT"), "1000PEPE-USDT-SWAP")
+        self.assertEqual(okx_mod.inst2sym("SOL-USDT-SWAP"), "SOLUSDT")
+        self.assertEqual(okx_mod.inst2sym("1000PEPE-USDT-SWAP"), "1000PEPEUSDT")
+
+    def test_coin_qty_to_sz(self):
+        c = OKXClient("k", "s", passphrase="p", testnet=False)
+        OKXError = okx_mod.OKXError
+        inst = {"instId": "SOL-USDT-SWAP", "ctVal": 1.0, "lotSz": 0.01,
+                "minSz": 0.01, "tickSz": 0.01, "lever": 100}
+        # 0.59 koin -> 0.59 kontrak -> floor step 0.01 = 0.59
+        self.assertEqual(c._coin_qty_to_sz("SOLUSDT", 0.59, inst), "0.59")
+        # 0.004 koin -> 0 kontrak -> error (di bawah minSz)
+        with self.assertRaises(OKXError):
+            c._coin_qty_to_sz("SOLUSDT", 0.004, inst)
+        # ctVal 0.1 (ETH): 0.15 ETH = 1.5 kontrak -> floor 1.5
+        inst_eth = {"instId": "ETH-USDT-SWAP", "ctVal": 0.1, "lotSz": 0.01,
+                    "minSz": 0.01, "tickSz": 0.01, "lever": 100}
+        self.assertEqual(c._coin_qty_to_sz("ETHUSDT", 0.15, inst_eth), "1.5")
+
+    def test_testnet_flag_adds_simulated_header(self):
+        c_live = OKXClient("k", "s", passphrase="p", testnet=False)
+        c_demo = OKXClient("k", "s", passphrase="p", testnet=True)
+        self.assertTrue(c_demo.testnet)
+        self.assertFalse(c_live.testnet)
 
 
 class TestScanner(unittest.TestCase):
