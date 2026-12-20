@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS trades (
     testnet INTEGER DEFAULT 0,
     status TEXT DEFAULT 'open',
     pnl_usdt REAL,
-    note TEXT
+    note TEXT,
+    user_id INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS trade_settings (
     chat_id INTEGER PRIMARY KEY,
@@ -37,20 +38,26 @@ CREATE TABLE IF NOT EXISTS trade_settings (
 async def init(db_path: str) -> None:
     async with aiosqlite.connect(db_path) as db:
         await db.executescript(SCHEMA)
+        # migrasi: DB lama tanpa kolom user_id
+        try:
+            await db.execute("ALTER TABLE trades ADD COLUMN user_id INTEGER DEFAULT 0")
+        except Exception:
+            pass  # kolom udah ada
         await db.commit()
 
 
-async def log_trade(db_path: str, trade: Dict) -> int:
+async def log_trade(db_path: str, trade: Dict, user_id: int = 0) -> int:
     async with aiosqlite.connect(db_path) as db:
         cur = await db.execute(
             """INSERT INTO trades (ts, symbol, side, qty, entry, stop, target,
-               leverage, order_id, testnet, status, note)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+               leverage, order_id, testnet, status, note, user_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 int(time.time()), trade["symbol"], trade["side"], trade["qty"],
                 trade["entry"], trade.get("stop"), trade.get("target"),
                 trade.get("leverage"), trade.get("order_id"),
                 1 if trade.get("testnet") else 0, "open", trade.get("note", ""),
+                user_id,
             ),
         )
         await db.commit()
@@ -66,10 +73,14 @@ async def close_trade(db_path: str, trade_id: int, pnl_usdt: float) -> None:
         await db.commit()
 
 
-async def stats(db_path: str) -> Dict:
+async def stats(db_path: str, user_id: Optional[int] = None) -> Dict:
+    """Stats journal. user_id=None = global; user_id=N = user itu aja."""
     async with aiosqlite.connect(db_path) as db:
         db.row_factory = aiosqlite.Row
-        rows = list(await db.execute_fetchall("SELECT * FROM trades ORDER BY ts DESC LIMIT 500"))
+        where = " WHERE user_id=? " if user_id is not None else " "
+        rows = list(await db.execute_fetchall(
+            f"SELECT * FROM trades{where}ORDER BY ts DESC LIMIT 500",
+            (user_id,) if user_id is not None else ()))
         closed = [r for r in rows if r["status"] == "closed"]
         wins = [r for r in closed if (r["pnl_usdt"] or 0) > 0]
         pnl = sum(r["pnl_usdt"] or 0 for r in closed)

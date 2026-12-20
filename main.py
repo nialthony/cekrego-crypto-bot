@@ -15,6 +15,7 @@ from bot import services, database
 # Full-auto trading (opsional, default OFF)
 import config as _config
 from bot.services.okx import OKXClient
+from bot.services import crypto_vault as _crypto_vault
 from bot.trading import autotrade as _autotrade
 from bot.trading import journal as _journal
 
@@ -295,13 +296,16 @@ async def main():
         asyncio.create_task(_maintenance_loop(), name="maintenance_loop"),
     ]
 
+    # Journal + vault SELALU di-init (user pake vault meski admin gak isi .env)
+    try:
+        await _journal.init(_config.DB_NAME)
+        _crypto_vault.init_db(_config.DB_NAME)
+    except Exception as e:
+        logging.warning(f"Journal/vault init: {e}")
+
     # Loop AutoTrader hidup kalau keys terisi; ON/OFF-nya via panel
     # (initial state dari AUTO_TRADING_ENABLED). Live tetap butuh kill-switch ganda.
     if _config.OKX_API_KEY and _config.OKX_SECRET_KEY:
-        try:
-            await _journal.init(_config.DB_NAME)
-        except Exception as e:
-            logging.warning(f"Journal init: {e}")
         _autotrade.runtime["auto_enabled"] = _config.AUTO_TRADING_ENABLED
         trader = _autotrade.AutoTrader(
             make_client=lambda: OKXClient(

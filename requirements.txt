@@ -9,3 +9,4 @@ numpy>=2.0.0
 matplotlib>=3.9.0
 mplfinance>=0.12.10b0
 python-dotenv>=1.0.0
+cryptography>=42.0.0

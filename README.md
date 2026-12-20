@@ -189,3 +189,33 @@ max hold 90 menit (auto-flat, hindari funding fee), daily halt otomatis, loop
 kebal crash (error → lanjut tick berikutnya). Default risk: $0.50/trade,
 daily stop $2 — disetel untuk modal kecil. `AUTO_SYMBOLS=SOLUSDT,ETHUSDT`
 (BTC min qty 0.001 = ~$47 notional, gak muat di saldo kecil).
+
+## 👥 Multi-User + Encrypted Vault
+
+Bot dipake bareng di grup? Tiap user bisa trading pakai **API key OKX sendiri**:
+
+| Command | Fungsi |
+| :-- | :-- |
+| `/setkeys` | Simpan API key OKX (cuma di DM; pesan langsung di-delete) |
+| `/unlock` | Buka vault setelah bot restart (masukin passphrase OKX) |
+| `/lock` | Tutup sesi — plaintext dibersihkan dari RAM |
+| `/delkeys` | Hapus permanen keys dari vault |
+| `/mykeys` | Lihat fingerprint + status unlock |
+
+**Perintah trading di grup otomatis diarahkan ke chat pribadi** (deep-link
+`t.me/<bot>?start=trade`) — API key gak pernah lewat grup.
+
+### Kenapa pemilik bot gak bisa lihat key user?
+- Key dienkripsi **AES-256-GCM**; kunci enkripsinya = `scrypt(passphrase OKX user,
+  salt acak)`. Passphrase **tidak pernah disimpan** di disk — cuma di RAM selama
+  sesi unlock.
+- File DB (SQLite) cuma berisi salt + nonce + ciphertext. Dibuka pakai sqlite3
+  pun, isinya hex gak karuan — tanpa passphrase user, gak ada yang bisa membaca,
+  termasuk pemilik VPS.
+- Bukti otomatis: `python -m unittest tests.test_vault` — 5 test yang gagal
+  kalau ada plaintext bocor ke DB, log, atau tebakan passphrase berhasil.
+- Batas jujur: key yang **sedang di-unlock** ada di RAM proses (kebutuhan
+  signing). User wajib set permission **Trade-only + IP whitelist** di OKX
+  supaya key bocor pun gak terpakai & gak bisa withdraw.
+
+Run the proof: `python scripts/probe_okx.py` lalu lihat `tests/test_vault.py`.
