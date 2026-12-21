@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, Any, Awaitable
 
 from aiogram import Bot, Dispatcher, BaseMiddleware
-from aiogram.types import Message, TelegramObject, BotCommand
+from aiogram.types import Message, TelegramObject, BotCommand, BufferedInputFile
 
 from config import BOT_TOKEN, ALPHA_CHANNEL
 from bot.handlers import router
@@ -19,6 +19,7 @@ from bot.services import crypto_vault as _crypto_vault
 from bot.trading import autotrade as _autotrade
 from bot.trading import journal as _journal
 from bot.services.price_alerts import price_alert_loop
+from bot.services.daily_card import render_daily_card
 
 UTC7 = timezone(timedelta(hours=7))
 DAILY_SLOTS_UTC7 = ((7, 0), (23, 0))
@@ -145,11 +146,39 @@ async def _broadcast_daily_report(bot: Bot, slot_dt_utc7: datetime):
         reverse=True
     )
     text = _build_daily_report_text(slot_dt_utc7, sorted_coins[:10], trending[:10] if trending else [])
+    slot_label = slot_dt_utc7.strftime("%A, %d %b %Y · %H:%M WIB")
+    card_bytes = None
+    try:
+        import os, tempfile
+        fd, card_path = tempfile.mkstemp(suffix=".png", prefix="cekrego_daily_")
+        os.close(fd)
+        try:
+            rendered = await asyncio.to_thread(
+                render_daily_card, slot_label, sorted_coins[:10],
+                trending[:10] if trending else [], card_path)
+            if rendered:
+                with open(card_path, "rb") as fh:
+                    card_bytes = fh.read()
+        finally:
+            try:
+                os.remove(card_path)
+            except OSError:
+                pass
+    except Exception:
+        logging.exception("Daily card render gagal, fallback ke teks")
+    caption = (f"📊 <b>Daily Market Report</b> — {slot_label}\n"
+               "Top movers 24 jam + trending search. NFA. DYOR.")
 
     sent = 0
     for chat_id in chats:
         try:
-            await bot.send_message(chat_id, text, parse_mode="MarkdownV2", disable_web_page_preview=True)
+            if card_bytes:
+                await bot.send_photo(
+                    chat_id,
+                    BufferedInputFile(card_bytes, filename="cekrego-daily.png"),
+                    caption=caption, parse_mode="HTML")
+            else:
+                await bot.send_message(chat_id, text, parse_mode="MarkdownV2", disable_web_page_preview=True)
             sent += 1
             await asyncio.sleep(0.05)
         except Exception as e:

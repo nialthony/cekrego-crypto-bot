@@ -139,7 +139,7 @@ python main.py
 | `/gnr` / `/lsr` | Daftar Top Gainers & Top Losers 24 jam | `/gnr`, `/lsr` |
 | `/ask <pertanyaan>` | Tanya AI seputar pasar kripto & makroekonomi | `/ask kenapa btc naik hari ini` |
 | `/calc <ekspresi>` | Kalkulator matematika aman | `/calc 1250 * 16200` |
-| `/daily on\|off` | Berlangganan laporan pasar harian otomatis (07:00 & 23:00 WIB) | `/daily on` |
+| `/daily on\|off` | Berlangganan laporan pasar harian otomatis berupa kartu gambar brand (07:00 & 23:00 WIB); `/daily preview` untuk lihat sekarang | `/daily on`, `/daily preview` |
 | `/watch [koin]` | Watchlist per user + harga live (`/unwatch` untuk hapus) | `/watch sol`, `/watch` |
 | `/alert <koin> > <harga>` | Price alert, dicek tiap menit lewat cache harga (`/alerts`, `/delalert <id>`) | `/alert sol > 200`, `/alert btc < 90000` |
 | `/adminstats` | Dashboard analitik penggunaan bot (khusus Admin) | `/adminstats` |

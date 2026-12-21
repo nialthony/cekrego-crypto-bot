@@ -1168,6 +1168,43 @@ async def cmd_daily_subscription(message: Message):
 
     parts = (message.text or "").strip().split(maxsplit=1)
     arg = parts[1].strip().lower() if len(parts) > 1 else "status"
+    if arg in ("preview", "now", "card"):
+        await send_chat_action_safe(message, "upload_photo")
+        coins = await services.get_top_coins(limit=50)
+        trending = await services.get_trending()
+        if not coins:
+            await message.reply("❌ Data pasar lagi kosong, coba lagi sebentar.")
+            return
+        movers = sorted(
+            coins,
+            key=lambda x: abs(float(x.get("price_change_percentage_24h") or 0)),
+            reverse=True)[:10]
+        from datetime import datetime, timedelta, timezone
+        from bot.services.daily_card import render_daily_card
+        import os, tempfile
+        slot = datetime.now(timezone(timedelta(hours=7)))
+        slot_label = slot.strftime("%A, %d %b %Y · %H:%M WIB")
+        fd, card_path = tempfile.mkstemp(suffix=".png", prefix="cekrego_daily_")
+        os.close(fd)
+        try:
+            rendered = await asyncio.to_thread(
+                render_daily_card, slot_label, movers,
+                trending[:10] if trending else [], card_path)
+            if not rendered:
+                await message.reply("❌ Gagal membuat kartu laporan.")
+                return
+            with open(card_path, "rb") as fh:
+                card_bytes = fh.read()
+        finally:
+            try:
+                os.remove(card_path)
+            except OSError:
+                pass
+        await message.reply_photo(
+            BufferedInputFile(card_bytes, filename="cekrego-daily.png"),
+            caption=f"📊 <b>Daily Market Report</b> — {slot_label}\nNFA. DYOR.",
+            parse_mode="HTML")
+        return
     if arg in ("on", "1", "enable", "aktif"):
         await database.set_subscription(message.chat.id, "daily", True)
     elif arg in ("off", "0", "disable", "mati"):
@@ -1178,7 +1215,7 @@ async def cmd_daily_subscription(message: Message):
     await message.reply(
         f"📅 Daily report status: *{status}*\n"
         "Jadwal kirim: `07:00` & `23:00` UTC\\+7\n"
-        "Usage: `/daily on` atau `/daily off`",
+        "Usage: `/daily on`, `/daily off`, atau `/daily preview`",
         parse_mode="MarkdownV2"
     )
 
