@@ -219,3 +219,20 @@ Bot dipake bareng di grup? Tiap user bisa trading pakai **API key OKX sendiri**:
   supaya key bocor pun gak terpakai & gak bisa withdraw.
 
 Run the proof: `python scripts/probe_okx.py` lalu lihat `tests/test_vault.py`.
+
+## 🖼 Kartu Sinyal Gambar (Signal Cards)
+
+Semua sinyal sekarang dikirim sebagai **kartu identitas CekRego** (gambar), bukan teks:
+
+- `/ai <coin>` → kartu **AI MARKET SNIPER**: logo CekRego, harga + 24h, band
+  sinyal (LONG hijau / SHORT merah / WAIT abu), entry/TP/SL, meter confidence &
+  setup quality, grid bias/RSI/risk/RRR/tech, reasoning + news, timestamp UTC.
+  Caption gambar membawa link sumber berita (tetap bisa diklik).
+- `/signals` atau `/signals <COIN>` → kartu **X70 QUANT SIGNAL** (satu gambar
+  per sinyal, max 2).
+- Tombol Chart 1H/4H/1D dan Refresh AI tetap nempel di gambar.
+- **Fallback otomatis ke format teks lama** kalau matplotlib error/absen.
+
+Logo CekRego digambar program (monogram candlestick dalam rounded square) —
+kalau ada file logo PNG resmi, tinggal ganti `_logo()` di
+`bot/services/signal_card.py` dengan `ax.imshow()`.

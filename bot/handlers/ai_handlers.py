@@ -19,6 +19,10 @@ from bot.services.x70_signals import (
     get_x70_signals, get_x70_signal_for_coin, format_x70_signal_card
 )
 import bot.services as services
+from bot.services import signal_card
+from aiogram.types import FSInputFile
+import os
+import tempfile
 
 router = Router()
 
@@ -99,8 +103,8 @@ async def callback_ai_select(call: CallbackQuery):
 async def callback_ai_run(call: CallbackQuery):
     await call.answer("Running AI analysis...")
     coin_id = call.data.split(":", 1)[1]
-    if call.message.text and "AI PREDICTION:" in call.message.text:
-        await call.message.edit_text("_Refreshing AI Analysis\\.\\.\\._", parse_mode="MarkdownV2")
+    msg_txt = (call.message.text or call.message.caption or "") if call.message else ""
+    if "CEKREGO" in msg_txt.upper() or "AI PREDICTION:" in msg_txt:
         await run_ai_analysis(call.message, coin_id)
     else:
         msg_wait = await call.message.reply("_Analyzing Data & Searching News\\.\\.\\._", parse_mode="MarkdownV2")
@@ -205,6 +209,44 @@ async def run_ai_analysis(message_obj, coin_id):
             ]
         ])
 
+        # ---- Kartu identitas CEKREGO (gambar), fallback teks ----
+        card = {
+            "header": "AI MARKET SNIPER",
+            "coin": coin.get('name', coin_id),
+            "symbol": coin.get('symbol', ''),
+            "price": price,
+            "change_pct": change,
+            "signal": sig_icon.split(" /")[0],
+            "rows": [("ENTRY", entry_display), ("TAKE PROFIT", tp_display),
+                     ("STOP LOSS", sl_display),
+                     ("RISK / TRADE", pos_risk)],
+            "bars": [("CONFIDENCE", confidence), ("SETUP QUALITY", setup_quality)],
+            "meta": [("BIAS", tech.get('global_bias', '-')),
+                     ("RSI", f"{float(tech.get('rsi', 0)):.1f}"),
+                     ("RISK", f"{risk_label} {risk_score_int}/10"),
+                     ("RRR", rrr), ("TECH", f"{tech_action} {tech_points}"),
+                     ("24H", f"{sign}{fmt_pct_raw(change)}%")],
+            "reasoning": str(ai_json.get('reasoning', '-')),
+            "news": str(ai_json.get('news_summary', 'No major news found.')),
+            "footer": "AI Prediction based on Tech+Fund data. DYOR.",
+        }
+        img_path = os.path.join(tempfile.gettempdir(), f"cekrego_ai_{coin_id}.png")
+        rendered = signal_card.render_signal_card(card, img_path)
+        if rendered:
+            caption = f"🤖 <b>{coin.get('name', coin_id)}</b> — {sig_icon} @ ${price}"
+            if raw_sources:
+                caption += "\n\nSources:\n" + "\n".join(
+                    f"• <a href=\"{s.get('url', '')}\">{str(s.get('title', 'Source'))[:60]}</a>"
+                    for s in raw_sources[:3])
+            await message_obj.answer_photo(
+                FSInputFile(rendered), caption=caption, parse_mode="HTML",
+                reply_markup=kb)
+            try:
+                await message_obj.delete()
+            except Exception:
+                pass
+            return
+
         await message_obj.edit_text(final_text, parse_mode="MarkdownV2", reply_markup=kb, disable_web_page_preview=True)
 
     except Exception as e:
@@ -304,9 +346,46 @@ async def handle_ask_reply_thread(message: Message):
         await msg_wait.edit_text("❌ Terjadi kesalahan sistem\\.", parse_mode="MarkdownV2")
 
 
+def _x70_to_card(signal) -> dict:
+    """Map sinyal x70 ke format kartu gambar CekRego."""
+    direction = str(signal.get("direction", "NEUTRAL")).upper()
+    sig = {"BULLISH": "LONG", "BEARISH": "SHORT"}.get(direction, "WAIT")
+    entry = float(signal.get("entryPrice") or 0.0)
+    sl = float(signal.get("stopLoss") or 0.0)
+    tp = float(signal.get("takeProfit") or 0.0)
+    lev = int(signal.get("leverage") or 2)
+    rrr = float(signal.get("riskRewardRatio") or 0.0)
+
+    def _fmt(val):
+        if val >= 100:
+            return f"${val:,.2f}"
+        if val >= 1:
+            return f"${val:,.4f}"
+        return f"${val:,.6f}"
+
+    md = signal.get("marketData") or ["Volume & orderbook analysis active"]
+    tags = signal.get("tags") or []
+    return {
+        "header": "X70 QUANT SIGNAL",
+        "coin": str(signal.get("coin", "CRYPTO")).upper(),
+        "symbol": str(signal.get("coin", "")).upper(),
+        "price": _fmt(entry),
+        "change_pct": 0,
+        "signal": sig,
+        "rows": [("ENTRY", _fmt(entry)), ("TAKE PROFIT", _fmt(tp)),
+                 ("STOP LOSS", _fmt(sl)), ("LEVERAGE", f"{lev}x")],
+        "bars": [("CONFIDENCE", int(signal.get("confidence") or 0))],
+        "meta": [("R/R", f"1:{rrr:.1f}"), ("SOURCE", "signals.x70.ai"),
+                 ("TAGS", ", ".join(f"#{t}" for t in tags[:3]) or "-")],
+        "reasoning": " | ".join(str(i) for i in md[:3]),
+        "news": "",
+        "footer": "Quant signal via signals.x70.ai. NFA. DYOR.",
+    }
+
+
 @router.message(Command("signals", "x70"))
 async def cmd_x70_signals(message: Message):
-    """Menampilkan live quant signals dari signals.x70.ai (Trading Skills)."""
+    """Live quant signals dari signals.x70.ai — dikirim sebagai KARTU GAMBAR."""
     user_id = message.from_user.id if message.from_user else 0
     limited, remain = is_rate_limited(user_id, "signals")
     if limited:
@@ -325,8 +404,7 @@ async def cmd_x70_signals(message: Message):
                 parse_mode="HTML"
             )
             return
-        card_text = format_x70_signal_card(signal)
-        await message.reply(card_text, parse_mode="HTML")
+        await _send_x70_image(message, signal)
         return
 
     signals = await get_x70_signals(limit=3)
@@ -336,11 +414,24 @@ async def cmd_x70_signals(message: Message):
             parse_mode="HTML"
         )
         return
+    for s in signals[:2]:
+        await _send_x70_image(message, s)
 
-    cards = [format_x70_signal_card(s) for s in signals[:2]]
-    body = "\n\n".join(cards)
-    text = (
-        f"<b>LIVE QUANT SIGNALS (SIGNALS.X70.AI)</b>\n"
-        f"{body}"
-    )
-    await message.reply(text, parse_mode="HTML")
+
+async def _send_x70_image(message: Message, signal):
+    """Kirim satu sinyal x70 sebagai kartu gambar; fallback teks HTML."""
+    card = _x70_to_card(signal)
+    img_path = os.path.join(tempfile.gettempdir(),
+                            f"cekrego_x70_{card['coin']}.png")
+    rendered = signal_card.render_signal_card(card, img_path)
+    if rendered:
+        try:
+            await message.reply_photo(
+                FSInputFile(rendered),
+                caption=f"📡 <b>{card['coin']}</b> — {card['signal']} "
+                        f"(x70 quant signal)",
+                parse_mode="HTML")
+            return
+        except Exception:
+            logging.warning("kirim kartu x70 gagal, fallback teks")
+    await message.reply(format_x70_signal_card(signal), parse_mode="HTML")
