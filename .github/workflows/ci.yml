@@ -34,3 +34,9 @@ jobs:
           TELEGRAM_TOKEN: "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
         run: |
           python -c "import bot.utils, bot.services, bot.handlers; print('All modules imported successfully!')"
+   
+      - name: Run unit tests
+        env:
+          TELEGRAM_TOKEN: "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
+        run: |
+          python -m unittest discover -s tests -v
