@@ -78,6 +78,21 @@ def load_logo():
     return None
 
 
+def logo_image(alpha: float = 1.0):
+    """Array RGBA logo resmi dengan alpha diskalakan (buat watermark)."""
+    logo = load_logo()
+    if logo is None:
+        return None
+    try:
+        image = logo.copy()
+        if image.ndim == 3 and image.shape[2] == 4:
+            image[:, :, 3] = image[:, :, 3] * max(0.0, min(1.0, alpha))
+        return image
+    except Exception:
+        logger.exception("gagal menyiapkan logo CekRego")
+        return None
+
+
 def hex_rgb(value: str) -> Tuple[float, float, float]:
     value = value.lstrip("#")
     return tuple(int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
@@ -104,16 +119,8 @@ def rounded(ax, x, y, w, h, facecolor, edgecolor="none", alpha=1.0,
 def draw_logo(ax, x: float, y: float, size: float, alpha: float = 1.0,
               zorder: int = 5) -> None:
     """Gambar logo resmi; fallback shield emerald + mata cyan bila absen."""
-    logo = load_logo()
-    if logo is not None:
-        image = logo
-        if alpha < 1.0:
-            try:
-                image = logo.copy()
-                if image.shape[2] == 4:
-                    image[:, :, 3] = image[:, :, 3] * alpha
-            except Exception:
-                image = logo
+    image = logo_image(alpha)
+    if image is not None:
         ax.imshow(
             image, extent=(x, x + size, y, y + size),
             interpolation="antialiased", zorder=zorder,

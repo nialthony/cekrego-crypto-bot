@@ -38,7 +38,7 @@
 
 ### 💹 4. Market Data, Konversi & Utilitas Cepat
 - **Cek Harga & Konversi Instan (`/p`, `1 btc`, `50rb idr sol`, `100 usd idr`)**: Mendukung ratusan mata uang fiat dan ribuan aset kripto via CoinGecko + Open ER-API.
-- **Candlestick / Price Chart (`/c <coin> [1|7|30]`)**: Merender grafik harga visual langsung di Telegram.
+- **Candlestick / Price Chart (`/c <coin> [1|7|30]`)**: Merender grafik harga visual langsung di Telegram, dengan watermark transparan logo Radar Falcon Shield di panel harga dan lockup kecil CEKREGO di pojok chart.
 - **Binance Futures Liquidation Stream (`/liq [coin]`)**: Memantau likuidasi posisi *Long* & *Short* secara real-time via WebSocket Binance Futures.
 - **Market Listing Explorer (`/market <coin>`)**: Melihat daftar bursa CEX dan DEX tempat suatu koin diperdagangkan beserta volumenya.
 - **Trending & Top Movers (`/trend`, `/gnr`, `/lsr`)**: Memantau koin paling *trending*, *Top Gainers*, dan *Top Losers* 24 jam terakhir.
