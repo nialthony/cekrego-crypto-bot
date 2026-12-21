@@ -370,7 +370,7 @@ def _x70_to_card(signal) -> dict:
         "coin": str(signal.get("coin", "CRYPTO")).upper(),
         "symbol": str(signal.get("coin", "")).upper(),
         "price": _fmt(entry),
-        "change_pct": 0,
+        "change_pct": None,  # x70 tidak memberi perubahan 24h; jangan tampilkan +0.00%
         "signal": sig,
         "rows": [("ENTRY", _fmt(entry)), ("TAKE PROFIT", _fmt(tp)),
                  ("STOP LOSS", _fmt(sl)), ("LEVERAGE", f"{lev}x")],
