@@ -1936,7 +1936,8 @@ def _build_help_view(tab: str = "home") -> tuple[str, InlineKeyboardMarkup]:
             "  /market &lt;koin&gt;       Daftar CEX &amp; DEX + volume\n"
             "  /trend               Top 10 trending CoinGecko\n"
             "  /gnr | /lsr          Top Gainers &amp; Losers 24h\n"
-            "  /liq [koin]          Stream likuidasi Binance Futures"
+            "  /liq [koin]          Stream likuidasi Binance Futures\n"
+            "  /funding [koin]      Funding rate, OI, long/short ratio"
             "</pre>"
         )
     elif tab == "dex":

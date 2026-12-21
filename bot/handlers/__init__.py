@@ -10,6 +10,7 @@ from .ai_handlers import router as ai_router
 from .trading_handlers import router as trading_router
 from .user_keys_handlers import router as user_keys_router
 from .watch_handlers import router as watch_router
+from .futures_handlers import router as futures_router
 
 router = Router()
 
@@ -22,4 +23,5 @@ router.include_router(news_router)
 router.include_router(ai_router)
 router.include_router(user_keys_router)
 router.include_router(watch_router)
+router.include_router(futures_router)
 router.include_router(trading_router)

@@ -294,6 +294,7 @@ async def main():
             BotCommand(command="watch", description="Watchlist koin + harga live (/watch sol)"),
             BotCommand(command="alert", description="Price alert (/alert sol > 200)"),
             BotCommand(command="alerts", description="Daftar price alert aktif"),
+            BotCommand(command="funding", description="Funding rate & open interest (/funding sol)"),
         ])
     except Exception as e:
         logging.warning(f"Gagal set bot commands menu: {e}")
