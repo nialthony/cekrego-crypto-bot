@@ -94,71 +94,53 @@ def _build_liq_table_text(events: list, status: dict, label: str = "ALL"):
 
 
 # ==============================================================================
-# ⚡ INLINE MODE HANDLER
+# ⚡ INLINE MODE HANDLER — harga live, bisa dipakai di chat mana pun
 # ==============================================================================
 @router.inline_query()
 async def inline_query_handler(query: InlineQuery):
     try:
-        text = query.query.strip().lower()
+        import asyncio
+        from bot.services.inline_prices import (
+            POPULAR_COINS, inline_description, inline_message, inline_title,
+            parse_inline_query,
+        )
+        text = (query.query or "").strip()
+        amount, keyword = parse_inline_query(text)
+
+        if not keyword:
+            coins = POPULAR_COINS
+        else:
+            coins = (await services.search_coin(keyword))[:6]
+
+        async def _info(coin):
+            data = await services.get_price(coin.get('id'))
+            return (data or {}).get(coin.get('id')) or {}
+
+        infos = await asyncio.gather(
+            *(_info(coin) for coin in coins), return_exceptions=True)
+
         results = []
-
-        if not text:
-            popular_coins = [
-                {"id": "bitcoin", "name": "Bitcoin", "symbol": "BTC", "thumb": "https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
-                {"id": "ethereum", "name": "Ethereum", "symbol": "ETH", "thumb": "https://assets.coingecko.com/coins/images/279/large/ethereum.png"},
-                {"id": "solana", "name": "Solana", "symbol": "SOL", "thumb": "https://assets.coingecko.com/coins/images/4128/large/solana.png"},
-            ]
-            for coin in popular_coins:
-                msg_content = InputTextMessageContent(message_text=f"1 {coin['symbol']}", parse_mode=None)
-                results.append(
-                    InlineQueryResultArticle(
-                        id=coin['id'],
-                        title=f"{coin['name']} ({coin['symbol']})",
-                        description=f"Tap untuk cek harga 1 {coin['symbol']}",
-                        thumbnail_url=coin['thumb'],
-                        input_message_content=msg_content
-                    )
-                )
-            await query.answer(results, cache_time=10, is_personal=False)
-            return
-
-        match = re.match(r"^(\d+(\.\d+)?)\s+([a-zA-Z0-9-]+)$", text)
-        search_keyword = text
-        amount_prefix = ""
-        input_amount = "1"
-
-        if match:
-            input_amount = match.group(1)
-            search_keyword = match.group(3)
-            amount_prefix = f"{input_amount} "
-
-        search_results = await services.search_coin(search_keyword)
-
-        for coin in search_results[:10]:
+        for coin, info in zip(coins, infos):
+            if isinstance(info, Exception):
+                info = {}
             coin_id = coin.get('id')
-            name = coin.get('name')
-            symbol = coin.get('symbol', '').upper()
-            thumb = coin.get('large')
-
-            result_id = hashlib.md5(f"{coin_id}_{input_amount}".encode()).hexdigest()
-            message_to_send = f"{input_amount} {symbol}"
-
-            title_text = f"{amount_prefix}{symbol} ({name})" if amount_prefix else f"{name} ({symbol})"
-            desc_text = f"Tap untuk cek harga {message_to_send}"
-
-            msg_content = InputTextMessageContent(message_text=message_to_send, parse_mode=None)
-
+            result_id = hashlib.md5(
+                f"{coin_id}_{amount}".encode()).hexdigest()
             results.append(
                 InlineQueryResultArticle(
                     id=result_id,
-                    title=title_text,
-                    description=desc_text,
-                    thumbnail_url=thumb,
-                    input_message_content=msg_content
+                    title=inline_title(coin, info, amount),
+                    description=inline_description(coin, info),
+                    thumbnail_url=coin.get('large') or coin.get('thumb'),
+                    input_message_content=InputTextMessageContent(
+                        message_text=inline_message(coin, info, amount),
+                        parse_mode="HTML",
+                    ),
                 )
             )
 
-        await query.answer(results, cache_time=60, is_personal=False)
+        # cache_time pendek: harga live jangan basi di sisi Telegram.
+        await query.answer(results, cache_time=10, is_personal=False)
 
     except Exception as e:
         logging.error(f"Inline Query Error: {e}")
