@@ -866,6 +866,54 @@ async def cmd_heatmap(message: Message):
                  f"rata-rata {avg:+.2f}%.\nNFA. DYOR."),
         parse_mode="HTML")
 
+# --- 4.2 COMPARE DUA KOIN ---
+@router.message(Command("compare", "vs"))
+async def cmd_compare(message: Message):
+    limited, remain = is_rate_limited(message.from_user.id, "compare")
+    if limited:
+        await message.reply(f"⏳ Tunggu {remain} detik dulu ya 😄", parse_mode=None)
+        return
+    parts = (message.text or "").split()
+    if len(parts) < 3:
+        await message.reply(
+            "⚔️ Usage: <code>/compare sol eth</code>", parse_mode="HTML")
+        return
+    await send_chat_action_safe(message, "typing")
+    resolved_a, resolved_b = await asyncio.gather(
+        resolve_symbol_candidates(parts[1]),
+        resolve_symbol_candidates(parts[2]))
+    coins = []
+    for raw, resolved in ((parts[1], resolved_a), (parts[2], resolved_b)):
+        coin = resolved.get("coin") or (
+            (resolved.get("matches") or [None])[0])
+        if not coin:
+            await message.reply(
+                f"❌ Koin <b>{raw.upper()}</b> tidak ditemukan.",
+                parse_mode="HTML")
+            return
+        coins.append(coin)
+    coin_a, coin_b = coins
+    data_a, data_b = await asyncio.gather(
+        services.get_price(coin_a["id"]), services.get_price(coin_b["id"]))
+    info_a = (data_a or {}).get(coin_a["id"]) or {}
+    info_b = (data_b or {}).get(coin_b["id"]) or {}
+    from bot.services.compare_coins import build_compare_text
+    sym_a = str(coin_a.get("symbol") or parts[1]).upper()
+    sym_b = str(coin_b.get("symbol") or parts[2]).upper()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"📈 Chart {sym_a}",
+                              callback_data=f"chart:{coin_a['id']}:{sym_a}:1"),
+         InlineKeyboardButton(text=f"📈 Chart {sym_b}",
+                              callback_data=f"chart:{coin_b['id']}:{sym_b}:1")],
+        [InlineKeyboardButton(text=f"🤖 AI {sym_a}",
+                              callback_data=f"ai_run:{coin_a['id']}"),
+         InlineKeyboardButton(text=f"🤖 AI {sym_b}",
+                              callback_data=f"ai_run:{coin_b['id']}")],
+    ])
+    await message.reply(
+        build_compare_text(coin_a, info_a, coin_b, info_b),
+        parse_mode="HTML", reply_markup=kb)
+
 # --- 0.6. IDR TO CRYPTO ---
 @router.message(F.text.regexp(r"^([\d\.]+)(rb|jt)?\s+idr\s+([a-zA-Z0-9-]+)$"))
 async def handle_idr_conversion(message: Message):
@@ -1973,6 +2021,7 @@ def _build_help_view(tab: str = "home") -> tuple[str, InlineKeyboardMarkup]:
             "  /trend               Top 10 trending CoinGecko\n"
             "  /gnr | /lsr          Top Gainers &amp; Losers 24h\n"
             "  /heatmap             Heatmap 30 koin teratas (gambar)\n"
+            "  /compare sol eth     Bandingkan dua koin\n"
             "  /liq [koin]          Stream likuidasi Binance Futures\n"
             "  /funding [koin]      Funding rate, OI, long/short ratio"
             "</pre>"

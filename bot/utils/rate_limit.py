@@ -25,6 +25,7 @@ COOLDOWN = {
     "alert": 2,
     "funding": 3,
     "heatmap": 5,
+    "compare": 3,
 }
 
 _last_call = defaultdict(lambda: defaultdict(float))
