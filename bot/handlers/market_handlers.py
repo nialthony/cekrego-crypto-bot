@@ -830,6 +830,42 @@ async def cmd_movers(message: Message):
     except Exception as e:
         await msg.edit_text(f"Error: `{escape_md(str(e))}`", parse_mode="MarkdownV2")
 
+# --- 4.1 HEATMAP PASAR ---
+@router.message(Command("heatmap", "map"))
+async def cmd_heatmap(message: Message):
+    limited, remain = is_rate_limited(message.from_user.id, "heatmap")
+    if limited:
+        await message.reply(f"⏳ Tunggu {remain} detik dulu ya 😄", parse_mode=None)
+        return
+    await send_chat_action_safe(message, "upload_photo")
+    coins = await services.get_top_coins(limit=50)
+    if not coins:
+        await message.reply("⚠️ Gagal ambil data pasar, coba lagi sebentar.")
+        return
+    from bot.services.heatmap_card import render_heatmap_card, breadth
+    import os, tempfile
+    fd, card_path = tempfile.mkstemp(suffix=".png", prefix="cekrego_heatmap_")
+    os.close(fd)
+    try:
+        rendered = await asyncio.to_thread(
+            render_heatmap_card, coins[:30], card_path)
+        if not rendered:
+            await message.reply("❌ Gagal membuat heatmap.")
+            return
+        with open(card_path, "rb") as fh:
+            card_bytes = fh.read()
+    finally:
+        try:
+            os.remove(card_path)
+        except OSError:
+            pass
+    green, red, avg = breadth(coins[:30])
+    await message.reply_photo(
+        BufferedInputFile(card_bytes, filename="cekrego-heatmap.png"),
+        caption=(f"🗺️ <b>Market Heatmap 24H</b> — {green} hijau, {red} merah, "
+                 f"rata-rata {avg:+.2f}%.\nNFA. DYOR."),
+        parse_mode="HTML")
+
 # --- 0.6. IDR TO CRYPTO ---
 @router.message(F.text.regexp(r"^([\d\.]+)(rb|jt)?\s+idr\s+([a-zA-Z0-9-]+)$"))
 async def handle_idr_conversion(message: Message):
@@ -1936,6 +1972,7 @@ def _build_help_view(tab: str = "home") -> tuple[str, InlineKeyboardMarkup]:
             "  /market &lt;koin&gt;       Daftar CEX &amp; DEX + volume\n"
             "  /trend               Top 10 trending CoinGecko\n"
             "  /gnr | /lsr          Top Gainers &amp; Losers 24h\n"
+            "  /heatmap             Heatmap 30 koin teratas (gambar)\n"
             "  /liq [koin]          Stream likuidasi Binance Futures\n"
             "  /funding [koin]      Funding rate, OI, long/short ratio"
             "</pre>"

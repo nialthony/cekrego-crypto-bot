@@ -144,6 +144,7 @@ python main.py
 | `/alert <koin> > <harga>` | Price alert, dicek tiap menit lewat cache harga (`/alerts`, `/delalert <id>`) | `/alert sol > 200`, `/alert btc < 90000` |
 | Inline mode | Ketik `@bot sol` di chat mana pun untuk kirim harga live + %24h (support jumlah, mis. `2.5 eth`) | `@cekrego_bot sol` |
 | `/funding [koin]` | Funding rate, open interest & long/short ratio Binance Futures | `/funding`, `/funding sol` |
+| `/heatmap` | Heatmap gambar 30 koin teratas, warna tile = perubahan 24 jam | `/heatmap` |
 | `/adminstats` | Dashboard analitik penggunaan bot (khusus Admin) | `/adminstats` |
 
 ---
