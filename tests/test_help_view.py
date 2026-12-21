@@ -35,3 +35,10 @@ class TestHelpView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTrendEscaping(unittest.TestCase):
+    def test_rank_hash_escaped_for_markdownv2(self):
+        # Telegram MarkdownV2: '#' wajib di-escape, kalau tidak /trend error
+        self.assertIn(r'Rank: \\#{rank}', SOURCE)
+        self.assertNotIn('Rank: #{rank}', SOURCE)

@@ -793,7 +793,7 @@ async def cmd_trending(message: Message):
             name = escape_md(c.get('name'))
             sym = escape_md(c.get('symbol'))
             rank = c.get('market_cap_rank')
-            rank_str = f"Rank: #{rank}" if rank else "Rank: \\-"
+            rank_str = f"Rank: \\#{rank}" if rank else "Rank: \\-"
             lines.append(f">{i}\\. *{name}* \\(`{sym}`\\) \\| _{rank_str}_")
         await msg.edit_text("\n".join(lines), parse_mode="MarkdownV2")
     except Exception as e:
