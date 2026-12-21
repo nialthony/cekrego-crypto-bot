@@ -23,6 +23,35 @@ def _prune_cache(cache_dict, max_size=300, ttl=300):
 
 PRICE_CACHE = {}
 SEARCH_CACHE = {}
+TRENDING_CACHE = {"data": None, "time": 0}
+TOP_COINS_CACHE = {}
+
+# Single-flight: request identik yang datang bersamaan berbagi satu
+# panggilan API (10 user /p btc barengan = 1 request CoinGecko).
+_inflight = {}
+
+def _single_flight(key, factory):
+    task = _inflight.get(key)
+    if task is None or task.done():
+        task = asyncio.ensure_future(factory())
+        _inflight[key] = task
+
+        def _cleanup(done_task, _key=key):
+            if _inflight.get(_key) is done_task:
+                _inflight.pop(_key, None)
+            if not done_task.cancelled() and done_task.exception() is not None:
+                logging.warning(f"Background refresh {_key} gagal: {done_task.exception()}")
+
+        task.add_done_callback(_cleanup)
+    return task
+
+async def _await_single_flight(key, factory):
+    # shield: satu waiter yang batal tidak membatalkan fetch bersama.
+    return await asyncio.shield(_single_flight(key, factory))
+
+# Cooldown global sesudah HTTP 429 dari CoinGecko: berhenti menghantam
+# API selama masa hukuman; pemanggil dilayani dari cache stale.
+_cg_cooldown_until = 0.0
 TICKERS_CACHE = {}
 FIAT_RATE_CACHE = {}
 FIAT_LIST_CACHE = {"data": None, "time": 0}
@@ -56,6 +85,9 @@ async def get_json_url(url, params=None, headers=None):
         return None
 
 async def get_json(endpoint, params=None):
+    global _cg_cooldown_until
+    if time.time() < _cg_cooldown_until:
+        return None
     session = await init_session()
     url = f"https://api.coingecko.com/api/v3/{endpoint}"
     headers = {"accept": "application/json"}
@@ -67,7 +99,14 @@ async def get_json(endpoint, params=None):
             if resp.status == 200:
                 return await resp.json()
             elif resp.status == 429:
-                logging.warning(f"Coingecko Rate Limit Hit! (Endpoint: {endpoint})")
+                try:
+                    retry_after = float(resp.headers.get("Retry-After") or 30)
+                except (TypeError, ValueError):
+                    retry_after = 30
+                _cg_cooldown_until = time.time() + min(max(retry_after, 5), 60)
+                logging.warning(
+                    f"Coingecko Rate Limit Hit! (Endpoint: {endpoint}) "
+                    f"cooldown {min(max(retry_after, 5), 60):.0f}s")
                 return None
             else:
                 logging.error(f"Coingecko API Error {resp.status} on {endpoint}")
@@ -76,15 +115,7 @@ async def get_json(endpoint, params=None):
         logging.error(f"Coingecko Network Error on {endpoint}: {e}")
         return None
 
-async def get_price(crypto_id, vs_currency="usd", force_refresh=False):
-    cache_key = f"{crypto_id}_{vs_currency}"
-    now = time.time()
-    _prune_cache(PRICE_CACHE, max_size=300, ttl=60)
-
-    if not force_refresh and cache_key in PRICE_CACHE:
-        if now - PRICE_CACHE[cache_key]["time"] < 60:
-            return PRICE_CACHE[cache_key]["data"]
-
+async def _fetch_price(crypto_id, vs_currency, cache_key):
     params = {
         "ids": crypto_id,
         "vs_currencies": vs_currency,
@@ -94,7 +125,34 @@ async def get_price(crypto_id, vs_currency="usd", force_refresh=False):
     }
     data = await get_json("simple/price", params)
     if data and crypto_id in data:
-        PRICE_CACHE[cache_key] = {"data": data, "time": now}
+        PRICE_CACHE[cache_key] = {"data": data, "time": time.time()}
+    return data
+
+async def get_price(crypto_id, vs_currency="usd", force_refresh=False):
+    """Harga dengan cache fresh 60 dtk + stale-while-revalidate s/d 5 mnt.
+
+    Cache stale langsung dikembalikan (sat-set) sambil refresh jalan di
+    background; fetch bersamaan untuk koin sama digabung single-flight.
+    """
+    cache_key = f"{crypto_id}_{vs_currency}"
+    now = time.time()
+    _prune_cache(PRICE_CACHE, max_size=300, ttl=300)
+
+    entry = PRICE_CACHE.get(cache_key)
+    if entry and not force_refresh:
+        age = now - entry["time"]
+        if age < 60:
+            return entry["data"]
+        if age < 300:
+            _single_flight(f"price:{cache_key}",
+                           lambda: _fetch_price(crypto_id, vs_currency, cache_key))
+            return entry["data"]
+
+    data = await _await_single_flight(
+        f"price:{cache_key}",
+        lambda: _fetch_price(crypto_id, vs_currency, cache_key))
+    if data is None and entry:
+        return entry["data"]  # API lagi cooldown/error: stale lebih baik dari kosong
     return data
 
 FIAT_METADATA = {
@@ -319,18 +377,58 @@ async def search_coin(query):
         if now - SEARCH_CACHE[query]["time"] < 300:
             return SEARCH_CACHE[query]["data"]
 
-    data = await get_json("search", {"query": query})
-    if data and "coins" in data:
-        res = data["coins"]
-        SEARCH_CACHE[query] = {"data": res, "time": now}
-        return res
-    return []
+    async def _fetch_search():
+        data = await get_json("search", {"query": query})
+        if data and "coins" in data:
+            res = data["coins"]
+            SEARCH_CACHE[query] = {"data": res, "time": time.time()}
+            return res
+        return []
+
+    return await _await_single_flight(f"search:{query}", _fetch_search)
 
 async def get_trending():
+    """Trending dengan cache fresh 120 dtk + stale-while-revalidate 10 mnt."""
+    now = time.time()
+    entry = TRENDING_CACHE
+    if entry["data"] is not None:
+        age = now - entry["time"]
+        if age < 120:
+            return entry["data"]
+        if age < 600:
+            _single_flight("trending", _fetch_trending)
+            return entry["data"]
+    data = await _await_single_flight("trending", _fetch_trending)
+    if not data and entry["data"] is not None:
+        return entry["data"]
+    return data
+
+async def _fetch_trending():
     data = await get_json("search/trending")
-    return data.get("coins", []) if data else []
+    coins = data.get("coins", []) if data else []
+    if coins:
+        TRENDING_CACHE["data"] = coins
+        TRENDING_CACHE["time"] = time.time()
+    return coins
 
 async def get_top_coins(limit=50):
+    """Top coins cache fresh 60 dtk + stale-while-revalidate 5 mnt per limit."""
+    now = time.time()
+    entry = TOP_COINS_CACHE.get(limit)
+    if entry:
+        age = now - entry["time"]
+        if age < 60:
+            return entry["data"]
+        if age < 300:
+            _single_flight(f"top:{limit}", lambda: _fetch_top_coins(limit))
+            return entry["data"]
+    data = await _await_single_flight(f"top:{limit}",
+                                      lambda: _fetch_top_coins(limit))
+    if not data and entry:
+        return entry["data"]
+    return data
+
+async def _fetch_top_coins(limit):
     params = {
         "vs_currency": "usd",
         "order": "market_cap_desc",
@@ -339,7 +437,10 @@ async def get_top_coins(limit=50):
         "sparkline": "false",
         "price_change_percentage": "24h"
     }
-    return await get_json("coins/markets", params) or []
+    data = await get_json("coins/markets", params) or []
+    if data:
+        TOP_COINS_CACHE[limit] = {"data": data, "time": time.time()}
+    return data
 
 async def get_coin_tickers(coin_id, max_pages=6):
     now = time.time()

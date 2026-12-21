@@ -1,5 +1,7 @@
 # bot/handlers/ai_handlers.py
+import asyncio
 import logging
+import uuid
 from aiogram import Router, F
 from aiogram.types import (
     Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -9,7 +11,7 @@ from aiogram.filters import Command
 from bot.utils import (
     escape_md, fmt_usd_raw, fmt_pct_raw, is_rate_limited, resolve_symbol_candidates,
     extract_first_json, _safe_float, _safe_int, _clamp, _parse_ai_number,
-    _normalize_action, _derive_risk_label
+    _normalize_action, _derive_risk_label, send_chat_action_safe
 )
 from .ai_helpers import (
     _refine_ai_signal, _build_ask_response_markdown, _create_ask_thread,
@@ -112,6 +114,7 @@ async def callback_ai_run(call: CallbackQuery):
 
 
 async def run_ai_analysis(message_obj, coin_id):
+    await send_chat_action_safe(message_obj, "upload_photo")
     try:
         analysis = await services.get_market_analysis(coin_id)
 
@@ -230,8 +233,10 @@ async def run_ai_analysis(message_obj, coin_id):
             "news": str(ai_json.get('news_summary', 'No major news found.')),
             "footer": "AI Prediction based on Tech+Fund data. DYOR.",
         }
-        img_path = os.path.join(tempfile.gettempdir(), f"cekrego_ai_{coin_id}.png")
-        rendered = signal_card.render_signal_card(card, img_path)
+        img_path = os.path.join(tempfile.gettempdir(),
+                                f"cekrego_ai_{coin_id}_{uuid.uuid4().hex[:8]}.png")
+        # Render matplotlib ~0,5 dtk: jangan blokir event loop user lain.
+        rendered = await asyncio.to_thread(signal_card.render_signal_card, card, img_path)
         if rendered:
             caption = f"🤖 <b>{coin.get('name', coin_id)}</b> — {sig_icon} @ ${price}"
             if raw_sources:
@@ -420,10 +425,11 @@ async def cmd_x70_signals(message: Message):
 
 async def _send_x70_image(message: Message, signal):
     """Kirim satu sinyal x70 sebagai kartu gambar; fallback teks HTML."""
+    await send_chat_action_safe(message, "upload_photo")
     card = _x70_to_card(signal)
     img_path = os.path.join(tempfile.gettempdir(),
-                            f"cekrego_x70_{card['coin']}.png")
-    rendered = signal_card.render_signal_card(card, img_path)
+                            f"cekrego_x70_{card['coin']}_{uuid.uuid4().hex[:8]}.png")
+    rendered = await asyncio.to_thread(signal_card.render_signal_card, card, img_path)
     if rendered:
         try:
             await message.reply_photo(

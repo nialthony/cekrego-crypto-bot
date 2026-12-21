@@ -11,7 +11,7 @@ from aiogram.filters import Command
 from bot.utils import (
     escape_md, safe_mdv2_truncate, is_rate_limited,
     convert_utc_time_string_to_wib, extract_first_json,
-    resolve_symbol_candidates, _safe_float, _fit_cell
+    resolve_symbol_candidates, _safe_float, _fit_cell, send_chat_action_safe
 )
 from .ai_helpers import (
     _build_thesis_text, _build_sources_text, _build_liq_table_text
@@ -106,6 +106,7 @@ async def cmd_coin_news(message: Message):
         return
 
     query = parts[1].strip()
+    await send_chat_action_safe(message, "typing")
     msg = await message.reply(f"📰 _Cari news untuk '{escape_md(query)}'\\.\\.\\._", parse_mode="MarkdownV2")
     try:
         res = await services.get_coin_news_digest(query)
@@ -166,6 +167,7 @@ async def cmd_coin_thesis(message: Message):
         return
 
     query = parts[1].strip().lower()
+    await send_chat_action_safe(message, "typing")
     msg = await message.reply(f"🧠 _Menyusun thesis untuk '{escape_md(query)}'\\.\\.\\._", parse_mode="MarkdownV2")
     try:
         resolved = await resolve_symbol_candidates(query)
@@ -289,6 +291,7 @@ async def cmd_market_calendar(message: Message):
         except Exception:
             days = 7
 
+    await send_chat_action_safe(message, "typing")
     msg = await message.reply(f"🗓️ _Menyusun market calendar {days} hari ke depan\\.\\.\\._", parse_mode="MarkdownV2")
     try:
         res = await services.get_market_calendar(days)

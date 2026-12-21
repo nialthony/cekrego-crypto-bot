@@ -8,6 +8,7 @@ Aturan:
   Admin bisa pakai keys dari .env kalau vault-nya kosong.
 - Journal per-user (user_id) — admin liat global via /journal all.
 """
+import asyncio
 import logging
 import uuid
 from typing import Dict, Optional, Tuple
@@ -576,8 +577,10 @@ async def cb_panel_share(call: CallbackQuery):
         st = await journal.stats(DB_NAME, user_id=uid)
         me = call.from_user
         title = f"CEKREGO // {(me.first_name or 'TRADER').upper()[:12]}"
-        path = os.path.join(tempfile.gettempdir(), f"cekrego_pnl_{uid}.png")
-        out = pnl_card.render_pnl_card(st, path, title=title)
+        path = os.path.join(tempfile.gettempdir(),
+                            f"cekrego_pnl_{uid}_{uuid.uuid4().hex[:8]}.png")
+        # Render di thread terpisah biar event loop tetap sat-set.
+        out = await asyncio.to_thread(pnl_card.render_pnl_card, st, path, title=title)
         if not out:
             return await call.message.answer(
                 "❌ matplotlib gak terinstall: pip install matplotlib")

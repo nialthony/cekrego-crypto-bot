@@ -18,7 +18,8 @@ from bot.utils import (
     escape_md, fmt_usd_raw, fmt_idr_raw, fmt_pct_raw, fmt_amount_raw,
     parse_amount_with_suffix, parse_fiat_conversion_text,
     is_rate_limited, resolve_symbol_candidates, WIB,
-    COMMON_FIAT_CODES, _fit_cell, _fmt_compact, _safe_float, _fmt_ago_short
+    COMMON_FIAT_CODES, _fit_cell, _fmt_compact, _safe_float, _fmt_ago_short,
+    send_chat_action_safe
 )
 import bot.services as services
 import bot.database as database
@@ -513,6 +514,7 @@ async def cmd_chart(message: Message):
     if len(parts) >= 3 and parts[2].lower() in ("15m", "1h", "4h", "1", "1d", "7", "7d", "30", "30d"):
         days = parts[2].lower()
 
+    await send_chat_action_safe(message, "upload_photo")
     msg_wait = await message.reply("📈 _Membuat chart\\.\\.\\._", parse_mode="MarkdownV2")
     try:
         resolved = await resolve_symbol_candidates(symbol)
@@ -1488,6 +1490,7 @@ def _is_contract_address(text: str) -> bool:
     return False
 
 async def _process_dex_query(message_or_call, query: str, is_ca: bool = False, edit_message_obj=None):
+    await send_chat_action_safe(edit_message_obj or message_or_call, "typing")
     q = query.strip()
     if not q:
         return
