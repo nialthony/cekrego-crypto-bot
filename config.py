@@ -16,7 +16,7 @@ def _env_int(name: str, default: int) -> int:
     except Exception:
         return int(default)
 
-BOT_TOKEN = os.getenv("TELEGRAM_API_TOKEN")
+BOT_TOKEN = (os.getenv("TELEGRAM_API_TOKEN") or os.getenv("TELEGRAM_TOKEN") or "").strip()
 CG_API_KEY = os.getenv("COINGECKO_API_KEY", "")
 COINGECKO_API_KEY = CG_API_KEY
 
