@@ -332,3 +332,101 @@ async def delete_channel_message_record(record_id: int):
     async with get_db() as db:
         await db.execute("DELETE FROM channel_messages WHERE id = ?", (int(record_id),))
         await db.commit()
+
+# =============================================================================
+# WATCHLIST & PRICE ALERT
+# =============================================================================
+async def add_watch(user_id: int, chat_id: int, coin: dict, db_path=None) -> bool:
+    """Tambah koin ke watchlist user. Return False kalau sudah ada."""
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            "INSERT OR IGNORE INTO watchlist (user_id, chat_id, coin_id, symbol, name, added_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (int(user_id), int(chat_id), coin["id"],
+             str(coin.get("symbol") or "").upper(), coin.get("name") or coin["id"],
+             int(time.time())),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+async def remove_watch(user_id: int, coin_id: str, db_path=None) -> bool:
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            "DELETE FROM watchlist WHERE user_id = ? AND coin_id = ?",
+            (int(user_id), coin_id),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+async def list_watch(user_id: int, db_path=None):
+    async with get_db(db_path) as db:
+        async with db.execute(
+            "SELECT coin_id, symbol, name, added_at FROM watchlist "
+            "WHERE user_id = ? ORDER BY added_at ASC",
+            (int(user_id),),
+        ) as cursor:
+            rows = await cursor.fetchall()
+            return [{"coin_id": r[0], "symbol": r[1], "name": r[2],
+                     "added_at": r[3]} for r in rows]
+
+async def create_alert(user_id: int, chat_id: int, coin: dict,
+                       condition: str, target_price: float, db_path=None) -> int:
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            "INSERT INTO price_alerts (user_id, chat_id, coin_id, symbol, name, "
+            "condition, target_price, created_at, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+            (int(user_id), int(chat_id), coin["id"],
+             str(coin.get("symbol") or "").upper(), coin.get("name") or coin["id"],
+             condition, float(target_price), int(time.time())),
+        )
+        await db.commit()
+        return cursor.lastrowid
+
+def _alert_row(r):
+    return {"id": r[0], "user_id": r[1], "chat_id": r[2], "coin_id": r[3],
+            "symbol": r[4], "name": r[5], "condition": r[6],
+            "target_price": r[7], "created_at": r[8]}
+
+_ALERT_COLS = "id, user_id, chat_id, coin_id, symbol, name, condition, target_price, created_at"
+
+async def list_alerts(user_id: int, db_path=None):
+    async with get_db(db_path) as db:
+        async with db.execute(
+            f"SELECT {_ALERT_COLS} FROM price_alerts "
+            "WHERE user_id = ? AND active = 1 ORDER BY id ASC",
+            (int(user_id),),
+        ) as cursor:
+            return [_alert_row(r) for r in await cursor.fetchall()]
+
+async def list_active_alerts(db_path=None):
+    async with get_db(db_path) as db:
+        async with db.execute(
+            f"SELECT {_ALERT_COLS} FROM price_alerts WHERE active = 1 ORDER BY coin_id, id"
+        ) as cursor:
+            return [_alert_row(r) for r in await cursor.fetchall()]
+
+async def delete_alert(user_id: int, alert_id: int, db_path=None) -> bool:
+    async with get_db(db_path) as db:
+        cursor = await db.execute(
+            "DELETE FROM price_alerts WHERE id = ? AND user_id = ? AND active = 1",
+            (int(alert_id), int(user_id)),
+        )
+        await db.commit()
+        return cursor.rowcount > 0
+
+async def mark_alert_triggered(alert_id: int, db_path=None):
+    async with get_db(db_path) as db:
+        await db.execute(
+            "UPDATE price_alerts SET active = 0, triggered_at = ? WHERE id = ?",
+            (int(time.time()), int(alert_id)),
+        )
+        await db.commit()
+
+async def deactivate_user_alerts(user_id: int, db_path=None):
+    """Matikan semua alert user (mis. bot diblokir) biar loop tidak spam error."""
+    async with get_db(db_path) as db:
+        await db.execute(
+            "UPDATE price_alerts SET active = 0 WHERE user_id = ? AND active = 1",
+            (int(user_id),),
+        )
+        await db.commit()

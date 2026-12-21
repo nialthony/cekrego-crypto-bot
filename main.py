@@ -18,6 +18,7 @@ from bot.services.okx import OKXClient
 from bot.services import crypto_vault as _crypto_vault
 from bot.trading import autotrade as _autotrade
 from bot.trading import journal as _journal
+from bot.services.price_alerts import price_alert_loop
 
 UTC7 = timezone(timedelta(hours=7))
 DAILY_SLOTS_UTC7 = ((7, 0), (23, 0))
@@ -261,6 +262,9 @@ async def main():
             BotCommand(command="ask", description="Tanya jawab interaktif dengan AI"),
             BotCommand(command="calc", description="Kalkulator matematika aman"),
             BotCommand(command="daily", description="Langganan laporan harian (/daily on|off)"),
+            BotCommand(command="watch", description="Watchlist koin + harga live (/watch sol)"),
+            BotCommand(command="alert", description="Price alert (/alert sol > 200)"),
+            BotCommand(command="alerts", description="Daftar price alert aktif"),
         ])
     except Exception as e:
         logging.warning(f"Gagal set bot commands menu: {e}")
@@ -294,6 +298,7 @@ async def main():
         asyncio.create_task(services.pump_graduation_scanner_loop(bot, ALPHA_CHANNEL), name="pump_graduation_scanner_loop"),
         asyncio.create_task(_channel_auto_delete_loop(bot, ALPHA_CHANNEL, 7), name="channel_auto_delete_loop"),
         asyncio.create_task(_maintenance_loop(), name="maintenance_loop"),
+        asyncio.create_task(price_alert_loop(bot), name="price_alert_loop"),
     ]
 
     # Journal + vault SELALU di-init (user pake vault meski admin gak isi .env)

@@ -21,6 +21,8 @@ COOLDOWN = {
     "graduated": 5,
     "alpha": 5,
     "signals": 4,
+    "watch": 2,
+    "alert": 2,
 }
 
 _last_call = defaultdict(lambda: defaultdict(float))

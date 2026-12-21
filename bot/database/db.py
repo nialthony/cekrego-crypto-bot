@@ -3,13 +3,13 @@ import aiosqlite
 import time
 from config import DB_NAME
 
-def get_db():
+def get_db(db_path=None):
     """Mengembalikan koneksi aiosqlite dengan timeout dan optimasi concurrency."""
-    return aiosqlite.connect(DB_NAME, timeout=15.0)
+    return aiosqlite.connect(db_path or DB_NAME, timeout=15.0)
 
-async def init_db():
+async def init_db(db_path=None):
     """Inisialisasi tabel SQLite."""
-    async with get_db() as db:
+    async with get_db(db_path) as db:
         # Improve concurrency for many readers/writers
         await db.execute("PRAGMA journal_mode=WAL;")
         await db.execute("PRAGMA synchronous=NORMAL;")
@@ -75,6 +75,35 @@ async def init_db():
             )
         ''')
 
+        # Tabel Watchlist per user
+        await db.execute('''
+            CREATE TABLE IF NOT EXISTS watchlist (
+                user_id INTEGER,
+                chat_id INTEGER,
+                coin_id TEXT,
+                symbol TEXT,
+                name TEXT,
+                added_at INTEGER,
+                PRIMARY KEY (user_id, coin_id)
+            )
+        ''')
+        # Tabel Price Alert per user
+        await db.execute('''
+            CREATE TABLE IF NOT EXISTS price_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                chat_id INTEGER,
+                coin_id TEXT,
+                symbol TEXT,
+                name TEXT,
+                condition TEXT,
+                target_price REAL,
+                created_at INTEGER,
+                triggered_at INTEGER,
+                active INTEGER DEFAULT 1
+            )
+        ''')
+
         # Bersihkan tabel MFP lama jika masih ada
         await db.execute("DROP TABLE IF EXISTS user_mfp_keys;")
         await db.execute("DROP TABLE IF EXISTS user_autotrade_settings;")
@@ -88,6 +117,10 @@ async def init_db():
         await db.execute("CREATE INDEX IF NOT EXISTS idx_chan_chat ON channel_messages(chat_id);")
         await db.execute("CREATE INDEX IF NOT EXISTS idx_seen_pairs_created ON seen_pairs(created_at);")
         await db.execute("CREATE INDEX IF NOT EXISTS idx_market_feed_date ON market_feed(date_ts);")
+
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_watch_user ON watchlist(user_id);")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_active ON price_alerts(active, coin_id);")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_user ON price_alerts(user_id, active);")
 
         # Indeks pencarian teks username
         await db.execute("CREATE INDEX IF NOT EXISTS idx_profiles_username ON user_profiles(username);")
