@@ -1,5 +1,5 @@
 # bot/handlers/futures_handlers.py
-"""/funding — funding rate, open interest, long/short ratio Binance Futures."""
+"""/funding — funding rate, open interest, long/short ratio (OKX, fallback Binance)."""
 import asyncio
 import html
 from datetime import datetime, timedelta, timezone
@@ -35,7 +35,7 @@ def _funding_icon(rate_pct: float) -> str:
 def _detail_text(data: dict) -> str:
     rate = data["funding_rate_pct"]
     lines = [
-        f"📊 <b>{html.escape(data['symbol'])}USDT — Binance Futures</b>",
+        f"📊 <b>{html.escape(data['symbol'])}USDT — {html.escape(data.get('source', 'OKX'))} Futures</b>",
         "",
         f"Mark price: <b>${fmt_usd_raw(data['mark_price'])}</b>",
         f"Funding rate: {_funding_icon(rate)} <b>{rate:+.4f}%</b> "
@@ -70,7 +70,7 @@ async def cmd_funding(message: Message):
         if not data:
             await message.reply(
                 f"❌ Pair futures <b>{html.escape(parts[1].upper())}USDT</b> "
-                "tidak ditemukan di Binance.", parse_mode="HTML")
+                "tidak ditemukan di OKX/Binance.", parse_mode="HTML")
             return
         await message.reply(_detail_text(data), parse_mode="HTML")
         return
