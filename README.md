@@ -28,7 +28,7 @@
 - Setiap kali koin meme baru lulus (*graduated*) dari *bonding curve* Pump.fun ke Raydium, bot otomatis memindai data pasar + **RugCheck Audit** dan mempublikasikan kartu sinyal ke channel target (`ALPHA_CHANNEL`) serta menyimpannya untuk diakses via `/graduated` (`/alpha`).
 
 ### 🧠 3. AI Market Intelligence & Quant Signals
-- **AI Technical + Fundamental Signal (`/ai <coin>`)**: Menggabungkan indikator teknikal (`RSI`, `EMA`, `MACD`, `Bollinger Bands`, `ATR`, `Support/Resistance`) dengan berita fundamental terbaru untuk menghasilkan *setup* `LONG / SHORT / WAIT`, *Entry*, *Take Profit*, *Stop Loss*, *Risk Score*, dan *Confidence*.
+- **AI Technical + Fundamental Signal (`/ai <coin>`)**: Untuk koin yang punya pasangan USDT-perp di OKX, *setup* `LONG / SHORT / WAIT` beserta *Entry*, *Take Profit*, dan *Stop Loss* dihitung mesin day-trade yang sama dengan pipeline `/scan` (opening-range breakout 5m dari candle publik OKX, tanpa API key user); AI (indikator teknikal `RSI`/`EMA`/`MACD`/`Bollinger Bands`/`ATR` + berita fundamental) memberi konteks, sentimen, *Risk Score*, dan *Confidence*. Mesin belum memberi setup valid → `WAIT` dengan alasan mesin; koin tidak ada di OKX → fallback analisa AI penuh.
 - **Live Quant Signals (`/signals` / `/x70`)**: Menampilkan sinyal kuantitatif langsung dari `signals.x70.ai` beserta analisis *Whale Flow* dan *Orderbook Imbalance*.
 - **Grounded AI Research (`/news`, `/thesis`, `/calendar`, `/ask`)**:
   - `/news <coin>`: Ringkasan berita terbaru beserta sentimen *Bullish/Bearish*.
@@ -128,7 +128,7 @@ python main.py
 | `/rug <CA / koin>` | Audit keamanan kontrak lengkap, LP lock & Top Holders | `/rug bonk`, `/rug DezXAZ...` |
 | `Paste CA langsung` | Otomatis menampilkan kartu DEX + RugCheck | `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` |
 | `/graduated` (`/alpha`) | Lihat token terbaru yang lulus dari Pump.fun ke Raydium | `/graduated` |
-| `/ai <koin>` | Prediksi teknikal + fundamental AI beserta Entry/TP/SL | `/ai btc`, `/ai eth` |
+| `/ai <koin>` | Setup mesin ORB OKX + konteks teknikal/berita AI (Entry/TP/SL) | `/ai btc`, `/ai eth` |
 | `/signals` (`/x70`) | Live quant signals & whale flow dari `signals.x70.ai` | `/signals`, `/signals sol` |
 | `/liq [koin]` | Pantau likuidasi Binance Futures secara real-time | `/liq`, `/liq btc` |
 | `/news <koin>` | Ringkasan berita terbaru & sentimen koin | `/news sol` |

@@ -22,6 +22,8 @@ from bot.services.x70_signals import (
 )
 import bot.services as services
 from bot.services import signal_card
+from bot.services.daytrade_setup import fetch_daytrade_setup
+from bot.trading.ai_setup import merge_ai_with_engine
 from aiogram.types import FSInputFile
 import os
 import tempfile
@@ -42,7 +44,7 @@ async def cmd_ai(message: Message):
     if len(parts) < 2:
         await message.reply(
             "🤖 *AI Market Sniper* 🎯\n\n"
-            "Strategi: _Scalping Telemetry \\+ Sentiment Analysis_\n"
+            "Strategi: _Mesin day\\-trade ORB OKX \\+ konteks AI_\n"
             "Usage: `/ai [symbol]`\n"
             "Example: `/ai sol`",
             parse_mode="MarkdownV2"
@@ -132,6 +134,15 @@ async def run_ai_analysis(message_obj, coin_id):
         validated = _refine_ai_signal(ai_json, tech, coin)
         ai_json = validated["signal"]
 
+        # Setup final dari mesin day-trade (ORB OKX, data publik, tanpa
+        # API key user); Gemini tetap narasi/sentimen. Simbol tidak ada
+        # di OKX / data gagal -> engine None -> jalur AI lama apa adanya.
+        engine = await fetch_daytrade_setup(coin.get('symbol') or '')
+        merged = merge_ai_with_engine(ai_json, engine)
+        ai_json = merged["signal"]
+        setup_source = merged["setup_source"]
+        engine = merged["engine"]
+
         action = _normalize_action(ai_json.get("action"))
         if action == "WAIT":
             sig_icon = "WAIT / NEUTRAL"
@@ -186,6 +197,7 @@ async def run_ai_analysis(message_obj, coin_id):
             f"Bias   : {tech.get('global_bias','-')} | RSI: {float(tech.get('rsi',0)):.1f}\n"
             f"Risk   : {risk_label} ({risk_score_int}/10) | RRR: {rrr} | Risk/Trade: {pos_risk}\n"
             f"Tech   : {tech_action} ({tech_points})\n"
+            f"Setup  : {setup_source}\n"
             f"----------------------------------------\n"
             f"SIGNAL : {sig_icon}\n"
             f"ENTRY  : {entry_display}\n"
@@ -228,17 +240,25 @@ async def run_ai_analysis(message_obj, coin_id):
                      ("RSI", f"{float(tech.get('rsi', 0)):.1f}"),
                      ("RISK", f"{risk_label} {risk_score_int}/10"),
                      ("RRR", rrr), ("TECH", f"{tech_action} {tech_points}"),
-                     ("24H", f"{sign}{fmt_pct_raw(change)}%")],
+                     ("24H", f"{sign}{fmt_pct_raw(change)}%")]
+                    + ([("SETUP", "MESIN OKX"),
+                        ("ORB 5M", str(engine.get('state', '-')).upper()),
+                        ("RANGE", f"{fmt_usd_raw(engine.get('range_low') or 0)}"
+                                  f"-{fmt_usd_raw(engine.get('range_high') or 0)}")]
+                       if engine else [("SETUP", "AI")]),
             "reasoning": str(ai_json.get('reasoning', '-')),
             "news": str(ai_json.get('news_summary', 'No major news found.')),
-            "footer": "AI Prediction based on Tech+Fund data. DYOR.",
+            "footer": ("Setup mesin day-trade OKX (ORB 5m) + konteks AI. DYOR."
+                       if engine else
+                       "AI Prediction based on Tech+Fund data. DYOR."),
         }
         img_path = os.path.join(tempfile.gettempdir(),
                                 f"cekrego_ai_{coin_id}_{uuid.uuid4().hex[:8]}.png")
         # Render matplotlib ~0,5 dtk: jangan blokir event loop user lain.
         rendered = await asyncio.to_thread(signal_card.render_signal_card, card, img_path)
         if rendered:
-            caption = f"🤖 <b>{coin.get('name', coin_id)}</b> — {sig_icon} @ ${price}"
+            caption = (f"🤖 <b>{coin.get('name', coin_id)}</b> — {sig_icon} @ ${price}\n"
+                       f"Setup: {setup_source}")
             if raw_sources:
                 caption += "\n\nSources:\n" + "\n".join(
                     f"• <a href=\"{s.get('url', '')}\">{str(s.get('title', 'Source'))[:60]}</a>"
