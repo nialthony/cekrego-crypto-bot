@@ -10,6 +10,8 @@
 
 **CekRego Crypto Bot** adalah bot Telegram *all-in-one* berbasis `aiogram 3.x` untuk analisis pasar kripto real-time, konversi harga multi-mata uang, pemindaian token DEX on-chain (**DexScreener**), audit keamanan kontrak pintar (**RugCheck.xyz** & **GoPlus Security**), radar kelulusan **Pump.fun ➔ Raydium**, *liquidation stream* **Binance Futures**, serta analisis teknikal & fundamental berbantuan AI (**OpenRouter / Google Gemini**).
 
+**🚀 Coba langsung:** [Bot Telegram](https://CekRegoCrypt_Bot.t.me) · [Channel](https://cekrego.t.me) · [Grup Diskusi](https://cekrego_id.t.me)
+
 ---
 
 ## ✨ Fitur Utama
