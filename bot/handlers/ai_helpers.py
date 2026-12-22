@@ -86,51 +86,234 @@ def _append_ask_thread_turn(
     ASK_THREAD_MSG_INDEX[(int(chat_id), int(new_bot_message_id))] = root_key
     return True
 
-def _build_ask_response_markdown(response: dict):
-    def _escape_md_keep_double_bold(text: str):
-        s = str(text or "")
-        out = []
-        last = 0
-        for m in re.finditer(r"\*\*(.+?)\*\*", s):
-            start, end = m.span()
-            if start < last:
-                continue
-            out.append(escape_md(s[last:start]))
-            inner = m.group(1).strip()
-            if inner:
-                out.append(f"*{escape_md(inner)}*")
-            last = end
-        out.append(escape_md(s[last:]))
-        return "".join(out)
+# --- Konversi markdown AI -> Telegram MarkdownV2 (/ask) -------------------
+# Jawaban AI memakai markdown umum (heading, ---, *italic*, tabel, link),
+# sedangkan Telegram hanya menerima MarkdownV2 dengan aturan escape ketat.
+# Converter ini menerjemahkan struktur markdown-nya, bukan meng-escape
+# mentah-mentah, supaya tidak tampil "### Judul" / "---" apa adanya.
 
-    raw_text = str((response or {}).get("text") or "")
-    sources = (response or {}).get("sources", []) or []
+_MD_SPECIALS = r"\_*[]()~`>#+-=|{}.!"
+
+
+def _escape_md_text(text: str) -> str:
+    """Escape semua karakter khusus MarkdownV2 di teks biasa."""
+    return re.sub(f"([{re.escape(_MD_SPECIALS)}])", r"\\\1", str(text or ""))
+
+
+def _escape_md_code(text: str) -> str:
+    """Di dalam code/pre Telegram hanya backslash dan backtick yang di-escape."""
+    return str(text or "").replace("\\", "\\\\").replace("`", "\\`")
+
+
+def _escape_md_url(url: str) -> str:
+    """Di dalam target link Telegram hanya backslash dan ) yang di-escape."""
+    return str(url or "").replace("\\", "\\\\").replace(")", "\\)")
+
+
+_INLINE_PATTERNS = [
+    # (jenis, pola) — dicoba berurutan di setiap posisi, yang spesifik dulu.
+    ("code", re.compile(r"(`{1,2})(.+?)\1", re.DOTALL)),
+    ("link", re.compile(
+        r"!?\[([^\]]+)\]\(\s*(<[^>\s]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\s*\)")),
+    ("autolink", re.compile(r"<(https?://[^>\s]+)>")),
+    ("url", re.compile(r"https?://[^\s<>\[\]]+")),
+    ("bold", re.compile(r"\*\*(.+?)\*\*", re.DOTALL)),
+    ("bold", re.compile(r"__(.+?)__", re.DOTALL)),
+    ("strike", re.compile(r"~~(.+?)~~", re.DOTALL)),
+    ("italic", re.compile(r"\*(?!\*|\s)(.+?)(?<!\s|\*)\*(?!\*)", re.DOTALL)),
+    ("italic", re.compile(r"(?<![A-Za-z0-9])_(?!_|\s)(.+?)(?<!\s|_)_(?![A-Za-z0-9_])", re.DOTALL)),
+]
+
+
+def _convert_inline_md(text: str) -> str:
+    """Terjemahkan format inline markdown AI ke MarkdownV2 Telegram."""
+    s = str(text or "")
+    out = []
+    i = 0
+    while i < len(s):
+        # Escape eksplisit dari AI (\*, \_, ...) -> tampil literal.
+        if s[i] == "\\" and i + 1 < len(s) and s[i + 1] in _MD_SPECIALS:
+            out.append(_escape_md_text(s[i + 1]))
+            i += 2
+            continue
+        matched = False
+        for kind, pattern in _INLINE_PATTERNS:
+            m = pattern.match(s, i)
+            if not m:
+                continue
+            if kind == "code":
+                out.append(f"`{_escape_md_code(m.group(2))}`")
+            elif kind == "link":
+                label, url = m.group(1).strip(), m.group(2).strip().strip("<>")
+                if url:
+                    out.append(f"[{_convert_inline_md(label)}]({_escape_md_url(url)})")
+                else:
+                    out.append(_convert_inline_md(label))
+            elif kind in ("autolink", "url"):
+                url = m.group(1) if kind == "autolink" else m.group(0)
+                # Tanda baca penutup kalimat bukan bagian URL.
+                trail = ""
+                while url and url[-1] in ".,!?;:":
+                    trail = url[-1] + trail
+                    url = url[:-1]
+                while url.endswith(")") and url.count(")") > url.count("("):
+                    trail = ")" + trail
+                    url = url[:-1]
+                out.append(f"[{_escape_md_text(url)}]({_escape_md_url(url)})")
+                out.append(_escape_md_text(trail))
+            elif kind == "bold":
+                inner = m.group(1).strip()
+                if inner:
+                    out.append(f"*{_convert_inline_md(inner)}*")
+            elif kind == "strike":
+                inner = m.group(1).strip()
+                if inner:
+                    out.append(f"~{_convert_inline_md(inner)}~")
+            elif kind == "italic":
+                inner = m.group(1).strip()
+                if inner:
+                    out.append(f"_{_convert_inline_md(inner)}_")
+            i = m.end()
+            matched = True
+            break
+        if not matched:
+            out.append(_escape_md_text(s[i]))
+            i += 1
+    return "".join(out)
+
+
+def _split_table_row(line: str):
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)]
+
+
+def _is_table_separator(line: str) -> bool:
+    stripped = line.strip()
+    return bool(
+        "|" in stripped
+        and re.fullmatch(r"\|?[\s:|-]+\|?", stripped)
+        and "---" in stripped
+    )
+
+
+def _render_table_md(rows) -> str:
+    """Tabel markdown -> blok monospace sejajar (Telegram tidak punya tabel)."""
+    width = max(len(r) for r in rows)
+    rows = [r + [""] * (width - len(r)) for r in rows]
+    col_w = [max(len(r[c]) for r in rows) for c in range(width)]
+    body = "\n".join(
+        " | ".join(cell.ljust(col_w[c]) for c, cell in enumerate(r)).rstrip()
+        for r in rows
+    )
+    return f"```\n{_escape_md_code(body)}\n```"
+
+
+def _convert_ai_markdown(raw_text: str) -> str:
+    """Terjemahkan markdown blok AI (heading/hr/list/tabel/kode) ke MarkdownV2."""
+    lines = str(raw_text or "").splitlines()
     lines_out = []
-    for raw_line in raw_text.splitlines():
-        line = raw_line.rstrip()
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip()
         stripped = line.strip()
 
         if not stripped:
             lines_out.append("")
+            i += 1
             continue
 
-        m = re.match(r"^[\*\-]\s+\*\*(.+?)\*\*:\s*(.+)$", stripped)
+        # Blok kode berpagar: pertahankan apa adanya.
+        fence = re.match(r"^```([A-Za-z0-9_+-]*)\s*$", stripped)
+        if fence:
+            code_lines = []
+            i += 1
+            while i < len(lines) and not re.match(r"^```\s*$", lines[i].strip()):
+                code_lines.append(lines[i])
+                i += 1
+            i += 1  # lewati pagar penutup (atau EOF)
+            lang = fence.group(1)
+            body = _escape_md_code("\n".join(code_lines))
+            lines_out.append(f"```{lang}\n{body}\n```" if body else f"```{lang}\n```")
+            continue
+
+        # Tabel: baris pipa diikuti baris pemisah |---|.
+        if "|" in stripped and i + 1 < len(lines) and _is_table_separator(lines[i + 1]):
+            rows = [_split_table_row(stripped)]
+            i += 2
+            while i < len(lines) and "|" in lines[i].strip() and lines[i].strip():
+                rows.append(_split_table_row(lines[i]))
+                i += 1
+            lines_out.append(_render_table_md(rows))
+            continue
+
+        # Heading -> baris bold tanpa tanda #.
+        heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", stripped)
+        if heading:
+            lines_out.append(f"*{_convert_inline_md(heading.group(1).strip())}*")
+            i += 1
+            continue
+
+        # Garis pemisah horizontal -> garis unicode (valid MarkdownV2).
+        if re.fullmatch(r"([-*_])(?:\s*\1){2,}", stripped):
+            lines_out.append("─" * 12)
+            i += 1
+            continue
+
+        # Blockquote bawaan AI.
+        quote = re.match(r"^>\s?(.*)$", stripped)
+        if quote:
+            inner = quote.group(1).strip()
+            lines_out.append(f"> {_convert_inline_md(inner)}" if inner else ">")
+            i += 1
+            continue
+
+        # Bullet dengan judul bold: perilaku lama (blockquote dua baris).
+        m = re.match(r"^[\*\-\+]\s+\*\*(.+?)\*\*:\s*(.+)$", stripped)
         if m:
-            title = escape_md(m.group(1).strip())
-            body = _escape_md_keep_double_bold(m.group(2).strip())
+            title = _convert_inline_md(m.group(1).strip())
+            body = _convert_inline_md(m.group(2).strip())
             lines_out.append(f"> *{title}*")
             if body:
                 lines_out.append(f"> {body}")
+            i += 1
             continue
 
-        m2 = re.match(r"^[\*\-]\s+(.+)$", stripped)
+        # Bullet biasa (termasuk checkbox) -> blockquote seperti perilaku lama.
+        m2 = re.match(r"^[\*\-\+]\s+(.+)$", stripped)
         if m2:
-            lines_out.append(f"> {_escape_md_keep_double_bold(m2.group(1).strip())}")
+            content = m2.group(1).strip()
+            checkbox = re.match(r"^\[([ xX])\]\s+(.+)$", content)
+            if checkbox:
+                mark = "☑" if checkbox.group(1).lower() == "x" else "☐"
+                content = f"{mark} {checkbox.group(2).strip()}"
+                lines_out.append(f"> {mark} {_convert_inline_md(checkbox.group(2).strip())}")
+            else:
+                lines_out.append(f"> {_convert_inline_md(content)}")
+            i += 1
             continue
 
-        lines_out.append(_escape_md_keep_double_bold(stripped))
+        # List bernomor: titik harus di-escape di MarkdownV2.
+        numbered = re.match(r"^(\d{1,3})[.)]\s+(.+)$", stripped)
+        if numbered:
+            lines_out.append(
+                f"{numbered.group(1)}\\. {_convert_inline_md(numbered.group(2).strip())}")
+            i += 1
+            continue
 
-    final_answer = "\n".join(lines_out).strip()
+        lines_out.append(_convert_inline_md(stripped))
+        i += 1
+
+    return "\n".join(lines_out).strip()
+
+
+def _build_ask_response_markdown(response: dict):
+    raw_text = str((response or {}).get("text") or "")
+    sources = (response or {}).get("sources", []) or []
+    final_answer = _convert_ai_markdown(raw_text)
     sources_text = ""
     if sources:
         sources_text = "\n\n>📚 *Sumber:*\n"
@@ -140,8 +323,8 @@ def _build_ask_response_markdown(response: dict):
             url = (src or {}).get("url", "")
             if not url or url in seen_urls:
                 continue
-            title = escape_md((src or {}).get("title", "Source"))
-            sources_text += f"> • [{title}]({url})\n"
+            title = _escape_md_text((src or {}).get("title", "Source"))
+            sources_text += f"> • [{title}]({_escape_md_url(url)})\n"
             seen_urls.add(url)
             count += 1
             if count >= 3:
