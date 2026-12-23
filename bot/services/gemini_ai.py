@@ -41,6 +41,74 @@ def get_ai_provider_name() -> str:
 # 🚀 OPENROUTER ASYNC ENGINE (NVIDIA Nemotron 3 Ultra)
 # ======================================================================
 
+def _content_to_text(content: Any) -> str:
+    """Content bisa string, atau list-of-parts [{type:text,text:...}] (gateway lain)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                parts.append(str(part.get("text") or part.get("content") or ""))
+        return "".join(parts)
+    return "" if content is None else str(content)
+
+
+def _extract_chat_text(data: Any) -> Optional[str]:
+    """Ambil teks dari respons chat-completions; None bila bentuknya tak dikenal.
+
+    Defensif terhadap gateway OpenAI-compatible non-OpenRouter (mis. Hollow):
+    data bisa string, choices/message bisa bukan dict, content bisa list.
+    """
+    if isinstance(data, str):
+        return data or None
+    if not isinstance(data, dict):
+        return None
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return None
+    first = choices[0]
+    if isinstance(first, str):
+        return first or None
+    if not isinstance(first, dict):
+        return None
+    message = first.get("message")
+    if isinstance(message, dict):
+        text = _content_to_text(message.get("content"))
+        if text:
+            return text
+    # Sebagian gateway menaruh teks langsung di choice.
+    text = _content_to_text(first.get("text") or first.get("content"))
+    return text or None
+
+
+def _chat_error_message(data: Any, status: int) -> str:
+    """error bisa dict {message:...} (OpenRouter) atau string polos (gateway lain)."""
+    if isinstance(data, dict):
+        error = data.get("error")
+        if isinstance(error, dict) and error.get("message"):
+            return str(error["message"])
+        if isinstance(error, str) and error:
+            return error
+        if data.get("message"):
+            return str(data["message"])
+    if isinstance(data, str) and data:
+        return data[:300]
+    return f"HTTP {status}"
+
+
+async def _read_json_body(resp) -> tuple[Any, str]:
+    """Baca body sekali: kembalikan (data terparse atau None, cuplikan mentah)."""
+    raw = await resp.text()
+    try:
+        import json as _json
+        return _json.loads(raw), raw[:300]
+    except Exception:
+        return None, raw[:300]
+
+
 async def _call_openrouter_async(
     messages: List[Dict[str, str]],
     temperature: float = 0.2,
@@ -75,14 +143,17 @@ async def _call_openrouter_async(
             json=payload,
             timeout=aiohttp.ClientTimeout(total=35)
         ) as resp:
-            data = await resp.json()
+            data, raw_snippet = await _read_json_body(resp)
             if resp.status == 200:
-                choices = data.get("choices", [])
-                if choices:
-                    content = choices[0].get("message", {}).get("content", "")
-                    return {"text": content, "sources": []}
+                text = _extract_chat_text(data)
+                if text:
+                    return {"text": text, "sources": []}
+                logging.error(
+                    f"[OPENROUTER] 200 tapi bentuk respons tak dikenal: {raw_snippet!r}"
+                )
+                return None
 
-            err_msg = str(data.get("error", {}).get("message") or f"HTTP {resp.status}")
+            err_msg = _chat_error_message(data, resp.status)
 
             # Auto-retry jika terkena limit kredit 402 ("can only afford X")
             if resp.status == 402 and "can only afford" in err_msg:
@@ -98,13 +169,15 @@ async def _call_openrouter_async(
                         json=payload,
                         timeout=aiohttp.ClientTimeout(total=25)
                     ) as retry_resp:
-                        retry_data = await retry_resp.json()
+                        retry_data, _ = await _read_json_body(retry_resp)
                         if retry_resp.status == 200:
-                            retry_choices = retry_data.get("choices", [])
-                            if retry_choices:
-                                return {"text": retry_choices[0].get("message", {}).get("content", ""), "sources": []}
+                            retry_text = _extract_chat_text(retry_data)
+                            if retry_text:
+                                return {"text": retry_text, "sources": []}
 
-            logging.error(f"[OPENROUTER] API Error ({resp.status}): {err_msg}")
+            logging.error(
+                f"[OPENROUTER] API Error ({resp.status}): {err_msg} | body: {raw_snippet!r}"
+            )
             return None
     except Exception as e:
         logging.error(f"[OPENROUTER] Request Exception: {e}")
