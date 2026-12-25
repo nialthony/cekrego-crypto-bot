@@ -156,9 +156,12 @@ class OKXClient:
     async def get_klines(
         self, symbol: str, interval: str = "5", limit: int = 200,
         start: Optional[int] = None, end: Optional[int] = None,
-    ) -> List[Tuple[int, float, float, float, float]]:
+        with_volume: bool = False,
+    ) -> List[Tuple]:
         """Candles oldest-first: [(start_ms, open, high, low, close), ...]
-        OKX max 300/request — limit di-clamp."""
+        OKX max 300/request — limit di-clamp. with_volume=True menambah
+        elemen ke-6 volume kontrak (r[5]); default tetap 5-tuple supaya
+        pipeline trading yang unpack 5 nilai tidak berubah."""
         bar = _INTERVAL_MAP.get(str(interval),
                                 f"{interval}m" if str(interval).isdigit() else str(interval))
         res = await self._request("GET", "/api/v5/market/candles", params={
@@ -166,7 +169,14 @@ class OKXClient:
         })
         out = []
         for r in res:  # OKX: [ts, o, h, l, c, vol, ...] newest-first
-            out.append((int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4])))
+            candle = (int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]))
+            if with_volume:
+                try:
+                    vol = float(r[5])
+                except (IndexError, TypeError, ValueError):
+                    vol = 0.0
+                candle = candle + (vol,)
+            out.append(candle)
         out.reverse()
         return out
 

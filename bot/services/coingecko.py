@@ -662,8 +662,22 @@ async def get_market_analysis(coin_id):
 
     from .telethon_feed import get_marketfeed_context
     from .gemini_ai import get_gemini_analysis
+    from .ai_reasoning import fetch_ai_context
 
-    feed_context = await get_marketfeed_context(max_items=6, max_age_hours=24)
+    # Konteks reasoning (MTF OKX + futures + confluence) diambil
+    # paralel dengan marketfeed; kegagalannya tidak menggagalkan /ai.
+    feed_context, ai_context = await asyncio.gather(
+        get_marketfeed_context(max_items=6, max_age_hours=24),
+        fetch_ai_context(coin_data.get('symbol', coin_id), tech,
+                         market_summary),
+    )
+    confluence = ai_context.get("confluence") or {}
+    # Skor Tech di kartu membaca tech.summary — dulu tidak pernah
+    # diproduksi sehingga selalu L0/S0.
+    tech["summary"] = {
+        "long_points": confluence.get("long_points", 0),
+        "short_points": confluence.get("short_points", 0),
+    }
     ai_raw = await get_gemini_analysis(
         coin_data.get('name', coin_id),
         coin_data.get('symbol', coin_id).upper(),
@@ -671,7 +685,8 @@ async def get_market_analysis(coin_id):
         tech,
         btc_trend,
         btc_change,
-        marketfeed_context=feed_context
+        marketfeed_context=feed_context,
+        ai_context=ai_context
     )
 
     final_result = {
@@ -685,6 +700,9 @@ async def get_market_analysis(coin_id):
         },
         "market": market_summary,
         "tech": tech,
+        "confluence": confluence,
+        "mtf": ai_context.get("mtf"),
+        "futures": ai_context.get("futures"),
         "btc_trend": btc_trend,
         "ai": ai_raw,
         "gemini": ai_raw

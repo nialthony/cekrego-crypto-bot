@@ -346,15 +346,20 @@ def _calc_rrr(entry, tp, sl, action):
         return None
 
 def _infer_tech_action(tech: dict):
+    """Verdict dari skor confluence deterministik (ai_reasoning).
+
+    tech.summary sekarang benar-benar diproduksi get_market_analysis;
+    threshold sama dengan score_confluence: pemimpin >=5, selisih >=3.
+    """
     if not tech:
         return "WAIT", "L0/S0"
-    summary = tech.get("summary", {})
+    summary = tech.get("summary", {}) or {}
     l_pts = int(summary.get("long_points", 0) or 0)
     s_pts = int(summary.get("short_points", 0) or 0)
     tag = f"L{l_pts}/S{s_pts}"
-    if l_pts >= 4 and l_pts > s_pts + 1:
+    if l_pts >= 5 and l_pts - s_pts >= 3:
         return "LONG", tag
-    elif s_pts >= 4 and s_pts > l_pts + 1:
+    elif s_pts >= 5 and s_pts - l_pts >= 3:
         return "SHORT", tag
     return "WAIT", tag
 
@@ -367,35 +372,118 @@ def _build_fallback_trade_levels(price: float, action: str):
         return price, price * 0.95, price * 1.03
     return None, None, None
 
+def _geometry_ok(action: str, entry, tp, sl) -> bool:
+    try:
+        e, t, s = float(entry), float(tp), float(sl)
+    except (TypeError, ValueError):
+        return False
+    if e <= 0 or t <= 0 or s <= 0:
+        return False
+    if action == "LONG":
+        return s < e < t
+    if action == "SHORT":
+        return t < e < s
+    return False
+
+
+def _force_wait(ai_json: dict, note: str) -> dict:
+    ai_json.update({
+        "action": "WAIT",
+        "entry": "N/A", "stopLoss": "N/A", "takeProfit": "N/A",
+        "rrr": "N/A", "position_risk_pct": "N/A",
+        "risk_score": 0, "risk_label": "N/A",
+    })
+    reasoning = str(ai_json.get("reasoning") or "").strip()
+    ai_json["reasoning"] = f"{note} {reasoning}".strip()
+    return ai_json
+
+
 def _refine_ai_signal(ai_json: dict, tech: dict, coin: dict) -> dict:
+    """Validasi output LLM sebelum ditampilkan / digabung mesin ORB.
+
+    - Geometri wajib: LONG sl<entry<tp, SHORT tp<entry<sl. TP/SL yang
+      tertukar diperbaiki dengan swap; selain itu -> WAIT.
+    - RRR selalu dihitung ulang dari level (angka LLM tidak dipercaya);
+      RRR < 1.2 -> WAIT.
+    - Entry yang melenceng jauh dari harga sekarang (>2.5x ATR dan
+      >3%) di-snap ke harga sekarang lalu geometri dicek ulang.
+    - Level kosong -> fallback persentase lama, tetap divalidasi.
+    Mesin ORB (merge_ai_with_engine) sesudah ini tetap yang menentukan
+    angka final bila setup triggered.
+    """
     if not isinstance(ai_json, dict):
         ai_json = {"action": "WAIT", "reasoning": "Invalid signal"}
-    
+    ai_json = dict(ai_json)
+
     action = str(ai_json.get("action", "WAIT")).upper()
+    if action not in ("LONG", "SHORT", "WAIT"):
+        action = "WAIT"
+    ai_json["action"] = action
     tech_act, tech_tag = _infer_tech_action(tech)
-    
-    current_price = (
-        coin.get("market_data", {}).get("current_price", {}).get("usd")
-        if isinstance(coin, dict) else None
-    )
+
+    current_price = None
+    if isinstance(coin, dict):
+        current_price = coin.get("current_price")
+        if not current_price:
+            market_data = coin.get("market_data") or {}
+            price_obj = market_data.get("current_price")
+            if isinstance(price_obj, dict):
+                current_price = price_obj.get("usd")
     if not current_price and isinstance(tech, dict):
-        current_price = tech.get("last_price")
+        current_price = tech.get("last_price") or tech.get("close")
+    try:
+        current_price = float(current_price) if current_price else None
+    except (TypeError, ValueError):
+        current_price = None
+
+    if action == "WAIT":
+        ai_json = _force_wait(ai_json, "") if ai_json.get("entry") not in (None, "N/A") else ai_json
+        return {"signal": ai_json, "tech_action": tech_act,
+                "tech_points": tech_tag}
 
     entry = ai_json.get("entry")
     tp = ai_json.get("takeProfit")
     sl = ai_json.get("stopLoss")
+    if not entry or not tp or not sl or entry == "N/A" or tp == "N/A" or sl == "N/A":
+        fb_e, fb_tp, fb_sl = _build_fallback_trade_levels(current_price, action)
+        entry = entry if entry not in (None, "", "N/A") else fb_e
+        tp = tp if tp not in (None, "", "N/A") else fb_tp
+        sl = sl if sl not in (None, "", "N/A") else fb_sl
 
-    if action in ("LONG", "SHORT"):
-        if not entry or not tp or not sl:
-            fb_e, fb_tp, fb_sl = _build_fallback_trade_levels(current_price, action)
-            ai_json["entry"] = entry or fb_e
-            ai_json["takeProfit"] = tp or fb_tp
-            ai_json["stopLoss"] = sl or fb_sl
+    # TP/SL tertukar (kesalahan LLM paling umum) -> swap bila itu
+    # membuat geometri valid.
+    if not _geometry_ok(action, entry, tp, sl) and _geometry_ok(action, entry, sl, tp):
+        tp, sl = sl, tp
 
-        if "rrr" not in ai_json or not ai_json["rrr"]:
-            calculated_rrr = _calc_rrr(ai_json.get("entry"), ai_json.get("takeProfit"), ai_json.get("stopLoss"), action)
-            if calculated_rrr is not None:
-                ai_json["rrr"] = round(calculated_rrr, 2)
+    # Entry melenceng jauh: snap ke harga sekarang, cek ulang.
+    atr = _safe_float((tech or {}).get("atr")) if isinstance(tech, dict) else 0.0
+    try:
+        entry_f = float(entry)
+    except (TypeError, ValueError):
+        entry_f = None
+    if entry_f and current_price:
+        max_dev = max(2.5 * atr, 0.03 * current_price)
+        if abs(entry_f - current_price) > max_dev:
+            entry = current_price
+
+    if not _geometry_ok(action, entry, tp, sl):
+        ai_json = _force_wait(
+            ai_json,
+            "Level AI tidak valid secara geometri, diubah jadi WAIT.")
+        return {"signal": ai_json, "tech_action": tech_act,
+                "tech_points": tech_tag}
+
+    ai_json["entry"], ai_json["takeProfit"], ai_json["stopLoss"] = entry, tp, sl
+    calculated_rrr = _calc_rrr(entry, tp, sl, action)
+    if calculated_rrr is None or calculated_rrr < 1.2:
+        ai_json = _force_wait(
+            ai_json,
+            f"RRR setup AI {calculated_rrr:.2f} di bawah minimum 1.2, "
+            "diubah jadi WAIT." if calculated_rrr is not None else
+            "RRR setup AI tidak bisa dihitung, diubah jadi WAIT.")
+        return {"signal": ai_json, "tech_action": tech_act,
+                "tech_points": tech_tag}
+    ai_json["rrr"] = round(calculated_rrr, 2)
 
     return {
         "signal": ai_json,

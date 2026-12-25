@@ -230,7 +230,8 @@ async def get_gemini_analysis(
     tech: Dict[str, Any],
     btc_trend: str,
     btc_change: float,
-    marketfeed_context: str = ""
+    marketfeed_context: str = "",
+    ai_context: Optional[Dict[str, Any]] = None
 ) -> Optional[Dict[str, Any]]:
     if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
         return None
@@ -260,10 +261,39 @@ async def get_gemini_analysis(
     atr_val = float(tech_data.get('atr') or (close_price * 0.02))
     atr_pct = float(tech_data.get('atr_pct') or ((atr_val / close_price * 100) if close_price > 0 else 2.0))
 
-    chg_24h = float((market_data or {}).get("price_change_percentage_24h") or 0)
-    market_cap = float((market_data or {}).get("market_cap") or 0)
-    volume_24h = float((market_data or {}).get("total_volume") or 0)
+    # market_summary dari coingecko memakai key change_24h/volume;
+    # bentuk coins/markets memakai price_change_percentage_24h/
+    # total_volume. Terima keduanya — sebelumnya mismatch membuat
+    # prompt selalu menerima 0 untuk perubahan 24h dan volume.
+    md = market_data or {}
+    chg_24h = float(md.get("change_24h",
+                           md.get("price_change_percentage_24h")) or 0)
+    market_cap = float(md.get("market_cap") or 0)
+    volume_24h = float(md.get("volume", md.get("total_volume")) or 0)
     vol_mcap_pct = (volume_24h / market_cap * 100) if market_cap > 0 else 0.0
+    high_24h = float(md.get("high_24h") or 0)
+    low_24h = float(md.get("low_24h") or 0)
+    sentiment_up = md.get("sentiment_up")
+    sentiment_down = md.get("sentiment_down")
+    if sentiment_up is None:
+        sentiment_up = "n/a"
+    if sentiment_down is None:
+        sentiment_down = "n/a"
+    fng_index = md.get("fng_index") or "n/a"
+    stoch_k = float(tech_data.get('stoch_k') or 50.0)
+    stoch_d = float(tech_data.get('stoch_d') or 50.0)
+    bb_upper = float(tech_data.get('bb_upper') or 0)
+    bb_lower = float(tech_data.get('bb_lower') or 0)
+    bb_position = str(tech_data.get('bb_position') or "Normal")
+
+    # Konteks reasoning tambahan (MTF OKX + futures + confluence);
+    # kosong bila koin tidak ada perp / fetch gagal.
+    from .ai_reasoning import (format_confluence_block,
+                               format_futures_block, format_mtf_block)
+    ctx = ai_context or {}
+    mtf_block = format_mtf_block(ctx.get("mtf"))
+    futures_block = format_futures_block(ctx.get("futures"))
+    confluence_block = format_confluence_block(ctx.get("confluence"))
 
     marketfeed_block = ""
     if marketfeed_context:
@@ -280,25 +310,37 @@ ASSETS:
 - Coin: {coin_name} ({symbol.upper()})
 - Current Price: {close_price:.6f}
 - 24h Change: {chg_24h:.2f}%
+- 24h High/Low: {high_24h:.6f} / {low_24h:.6f}
 - Market Cap USD: {market_cap:.2f}
 - 24h Volume USD: {volume_24h:.2f}
 - Volume/MarketCap: {vol_mcap_pct:.2f}%
+- Community Sentiment: {sentiment_up}% up / {sentiment_down}% down
+- Fear & Greed Index: {fng_index}
 - BTC Trend: {btc_trend} (24h change {btc_change:.2f}%)
 - Bias: {global_bias}
 - Trend: {trend}
 - RSI: {rsi_val:.2f}
+- Stochastic %K/%D: {stoch_k:.1f} / {stoch_d:.1f}
+- Bollinger Bands: upper {bb_upper:.6f}, lower {bb_lower:.6f}, position {bb_position}
 - EMA Trend: {ema_trend}
 - EMA(9/21/50/200): {ema_9:.6f}/{ema_21:.6f}/{ema_50:.6f}/{ema_200:.6f}
 - MACD / Signal / Hist: {macd_val:.6f} / {macd_signal:.6f} / {macd_hist:.6f}
 - Pivot: R1 {r1:.6f}, S1 {s1:.6f}, R2 {r2:.6f}, S2 {s2:.6f}
 - ATR(14): {atr_val:.6f}
 - ATR(%): {atr_pct:.3f}%
+
+{mtf_block}
+
+{futures_block}
+
+{confluence_block}
 {marketfeed_block}
 
 
 DECISION RULES (STRICT):
 1) If major risk news exists (hack/exploit, insolvency, delisting, major unlock <=7d, strong regulatory risk) -> action MUST be "WAIT".
 2) If trend/momentum conflict strongly (e.g., RSI extreme + weak confirmation) -> action MUST be "WAIT".
+2b) Follow the deterministic confluence verdict above. Disagree only for explicit risk news or a clear timeframe conflict, and state that reason in reasoning. If timeframes conflict (e.g. 4H bullish but 15m overbought), prefer WAIT or lower confidence and say which timeframe conflicts. Mention squeeze risk when funding/long-ratio is crowded against your direction.
 3) If action is WAIT: entry/stopLoss/takeProfit/rrr/risk_label/position_risk_pct must be "N/A", risk_score=0.
 4) If action is LONG/SHORT:
    - Keep entry close to current price (max deviation 2.5*ATR unless strong reason).
