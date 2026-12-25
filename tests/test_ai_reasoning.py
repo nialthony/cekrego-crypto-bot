@@ -214,6 +214,7 @@ for _k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
            "GEMINI_ASK_PERSONA", "GEMINI_ASK_STYLE"):
     setattr(_config, _k, "test")
 _config.GEMINI_ASK_TEMPERATURE = 0.6
+_config.AI_REASONING_EFFORT = ""
 sys.modules["config"] = _config
 
 gemini_ai = _load("bot.services.gemini_ai", "bot/services/gemini_ai.py")
@@ -223,7 +224,8 @@ class TestPromptData(unittest.TestCase):
     def _prompt(self):
         captured = {}
 
-        async def fake_call(messages, temperature=0.2, max_tokens=400):
+        async def fake_call(messages, temperature=0.2, max_tokens=400,
+                            reasoning_effort=""):
             captured["prompt"] = messages[-1]["content"]
             return {"text": '{"action":"WAIT"}', "sources": []}
 

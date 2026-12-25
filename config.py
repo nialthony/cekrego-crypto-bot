@@ -31,6 +31,13 @@ GEMINI_ASK_TEMPERATURE = max(0.0, min(1.5, _env_float("GEMINI_ASK_TEMPERATURE", 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b").strip() or "nvidia/nemotron-3-ultra-550b-a55b"
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1/chat/completions").strip() or "https://openrouter.ai/api/v1/chat/completions"
+# Opsional: reasoning_effort untuk analisa /ai (low|medium|high|xhigh|max).
+# Hanya dikirim bila diset — provider yang tidak mendukung (mis. OpenRouter
+# memakai skema lain) tidak disentuh; gateway yang menolak parameternya
+# di-retry sekali tanpa parameter ini. Kosong = perilaku lama.
+AI_REASONING_EFFORT = os.getenv("AI_REASONING_EFFORT", "").strip().lower()
+if AI_REASONING_EFFORT not in ("low", "medium", "high", "xhigh", "max"):
+    AI_REASONING_EFFORT = ""
 
 # Trading Signals Quant API (signals.x70.ai / roman-rr/trading-skills)
 X70_SIGNALS_API_KEY = os.getenv("X70_SIGNALS_API_KEY", "").strip()

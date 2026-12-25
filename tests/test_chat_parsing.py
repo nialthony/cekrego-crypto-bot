@@ -38,6 +38,7 @@ for _k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
            "GEMINI_ASK_PERSONA", "GEMINI_ASK_STYLE"):
     setattr(_config, _k, "test")
 _config.GEMINI_ASK_TEMPERATURE = 0.6
+_config.AI_REASONING_EFFORT = ""
 sys.modules["config"] = _config
 
 _spec = _ilu.spec_from_file_location(

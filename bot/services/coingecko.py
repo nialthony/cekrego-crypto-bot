@@ -667,7 +667,9 @@ async def get_market_analysis(coin_id):
     # Konteks reasoning (MTF OKX + futures + confluence) diambil
     # paralel dengan marketfeed; kegagalannya tidak menggagalkan /ai.
     feed_context, ai_context = await asyncio.gather(
-        get_marketfeed_context(max_items=6, max_age_hours=24),
+        get_marketfeed_context(max_items=6, max_age_hours=24,
+                               symbol=coin_data.get('symbol', ''),
+                               coin_name=coin_data.get('name', '')),
         fetch_ai_context(coin_data.get('symbol', coin_id), tech,
                          market_summary),
     )

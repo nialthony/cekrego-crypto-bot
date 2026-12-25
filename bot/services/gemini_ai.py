@@ -10,6 +10,7 @@ from google.genai import types
 
 from config import (
     OPENROUTER_API_KEY, OPENROUTER_MODEL, OPENROUTER_BASE_URL,
+    AI_REASONING_EFFORT,
     GEMINI_API_KEY, GEMINI_MODEL, GEMINI_MODEL_ASK,
     GEMINI_ASK_PERSONA, GEMINI_ASK_STYLE, GEMINI_ASK_TEMPERATURE
 )
@@ -112,11 +113,15 @@ async def _read_json_body(resp) -> tuple[Any, str]:
 async def _call_openrouter_async(
     messages: List[Dict[str, str]],
     temperature: float = 0.2,
-    max_tokens: int = 400
+    max_tokens: int = 400,
+    reasoning_effort: str = ""
 ) -> Optional[Dict[str, Any]]:
     """
     Memanggil OpenRouter Chat Completions API secara non-blocking via aiohttp.
     Default max_tokens diset 400 agar selalu aman di bawah credit limit free tier.
+    reasoning_effort hanya dikirim bila non-kosong (env AI_REASONING_EFFORT,
+    untuk gateway yang mendukungnya mis. Hollow); gateway yang menolak
+    parameter itu (400/422) di-retry sekali tanpanya.
     """
     if not OPENROUTER_API_KEY:
         return None
@@ -134,6 +139,9 @@ async def _call_openrouter_async(
         "temperature": float(temperature),
         "max_tokens": safe_tokens
     }
+    effort = str(reasoning_effort or "").strip().lower()
+    if effort in ("low", "medium", "high", "xhigh", "max"):
+        payload["reasoning_effort"] = effort
 
     session = await init_session()
     try:
@@ -154,6 +162,32 @@ async def _call_openrouter_async(
                 return None
 
             err_msg = _chat_error_message(data, resp.status)
+
+            # Gateway tidak kenal reasoning_effort -> retry sekali tanpanya,
+            # jangan sampai /ai gagal hanya karena parameter opsional.
+            if resp.status in (400, 422) and "reasoning_effort" in payload:
+                payload.pop("reasoning_effort", None)
+                logging.warning(
+                    "[OPENROUTER] reasoning_effort ditolak "
+                    f"({resp.status}); retry tanpa parameter itu"
+                )
+                async with session.post(
+                    OPENROUTER_BASE_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=aiohttp.ClientTimeout(total=35)
+                ) as retry_resp:
+                    retry_data, retry_raw = await _read_json_body(retry_resp)
+                    if retry_resp.status == 200:
+                        retry_text = _extract_chat_text(retry_data)
+                        if retry_text:
+                            return {"text": retry_text, "sources": []}
+                    logging.error(
+                        f"[OPENROUTER] API Error ({retry_resp.status}): "
+                        f"{_chat_error_message(retry_data, retry_resp.status)}"
+                        f" | body: {retry_raw!r}"
+                    )
+                    return None
 
             # Auto-retry jika terkena limit kredit 402 ("can only afford X")
             if resp.status == 402 and "can only afford" in err_msg:
@@ -298,7 +332,10 @@ async def get_gemini_analysis(
     marketfeed_block = ""
     if marketfeed_context:
         marketfeed_block = (
-            "\nRECENT MARKETFEED (unverified snippets; use only as hints, not facts):\n"
+            "\nRECENT MARKETFEED (unverified snippets; use only as hints, not facts). "
+            "Items tagged [relevansi <skor>] mention this coin — weight them by "
+            "score and recency; items tagged [umum] are macro context only and "
+            "must not drive the verdict alone:\n"
             f"{marketfeed_context}\n"
         )
 
@@ -350,6 +387,13 @@ DECISION RULES (STRICT):
      SHORT -> takeProfit < entry < stopLoss
    - RRR must be >= 1.2 (prefer 1.5-2.5).
 5) Keep reasoning <= 35 words. news_summary <= 28 words.
+5b) Think in order and record each step in "analysis_steps" BEFORE deciding
+    the action: market_structure (trend, EMA/RSI, support/resistance),
+    confluence (timeframe agreement/conflict + deterministic score),
+    risk (funding crowding, volatility/ATR, relevant news), then verdict
+    (why this action, or why WAIT). Each step <= 25 words, concrete numbers
+    from the data above, no invented values. The final "reasoning" is the
+    short card summary of those steps.
 6) Confidence should reflect uncertainty; do not overstate when signals conflict.
 
 RISK MANAGEMENT:
@@ -361,6 +405,12 @@ RISK MANAGEMENT:
 
 OUTPUT: JSON ONLY (no markdown fences, no extra text)
 {{
+  "analysis_steps": {{
+    "market_structure": "max 25 words",
+    "confluence": "max 25 words",
+    "risk": "max 25 words",
+    "verdict": "max 25 words"
+  }},
   "action": "LONG" | "SHORT" | "WAIT",
   "entry": "number or N/A",
   "stopLoss": "number or N/A",
@@ -382,7 +432,11 @@ OUTPUT: JSON ONLY (no markdown fences, no extra text)
             {"role": "system", "content": "You are a crypto quantitative analysis assistant. Always return valid raw JSON only."},
             {"role": "user", "content": prompt}
         ]
-        res = await _call_openrouter_async(messages, temperature=0.2, max_tokens=1500)
+        # max_tokens dinaikkan untuk analysis_steps; reasoning_effort
+        # hanya terkirim bila env AI_REASONING_EFFORT diset.
+        res = await _call_openrouter_async(
+            messages, temperature=0.2, max_tokens=2000,
+            reasoning_effort=AI_REASONING_EFFORT)
         if res and res.get("text"):
             return res
 

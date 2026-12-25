@@ -62,20 +62,113 @@ async def _store_marketfeed_message(channel: str, msg):
     permalink = f"https://t.me/{channel}/{msg.id}" if channel else ""
     return await database.upsert_market_feed(channel, msg.id, ts, text, permalink)
 
-async def get_marketfeed_context(max_items=None, max_age_hours=None):
+# Simbol yang juga kata umum Inggris/Indonesia: match kata polosnya
+# rawan false positive ("one", "near"), jadi wajib $/# atau nama koin.
+_AMBIGUOUS_SYMBOLS = {
+    "one", "near", "atom", "link", "dot", "ada", "sol", "sui", "apt",
+    "inj", "ton", "kas", "vet", "fil", "arb", "op", "sei", "tia",
+    "wif", "pop", "gas", "move", "core", "beam", "etc", "x", "a",
+}
+# Kata risiko menaikkan bobot item relevan (bukan membuat item generik
+# jadi relevan): berita hack/delisting koin ini lebih penting dari
+# sekadar penyebutan harga.
+_RISK_KEYWORDS = (
+    "hack", "exploit", "delist", "unlock", "lawsuit", "sec ",
+    "bankrupt", "insolv", "halt", "suspend", "rug", "drain",
+)
+
+
+def score_marketfeed_relevance(text, symbol="", coin_name="",
+                               date_ts=0, now=None):
+    """Skor relevansi satu item marketfeed untuk satu koin.
+
+    Murni lokal dari teks yang sudah tersimpan — tanpa API/key baru.
+    0 = tidak menyebut koin ini. Penyebutan $SYM/#SYM > nama koin >
+    simbol kata polos; kata risiko memberi bonus; skor meluruh dengan
+    umur item (recency). Ambang relevan di rank_marketfeed_rows.
+    """
+    raw = str(text or "")
+    if not raw.strip():
+        return 0.0
+    norm = _normalize_search_text(raw)
+    sym = _normalize_search_text(symbol).strip()
+    name = _normalize_search_text(coin_name).strip()
+    score = 0.0
+    if sym:
+        if re.search(r"[$#]" + re.escape(sym) + r"\b", norm):
+            score += 3.0
+        elif len(sym) >= 3 and sym not in _AMBIGUOUS_SYMBOLS and \
+                re.search(r"\b" + re.escape(sym) + r"\b", norm):
+            score += 2.0
+        elif sym in _AMBIGUOUS_SYMBOLS and \
+                re.search(r"\b" + re.escape(sym.upper()) + r"\b", raw):
+            # Simbol ambigu tapi ditulis kapital semua di teks asli
+            # ("SOL breakout") — sinyal ticker, bukan kata umum.
+            score += 2.0
+    if name and len(name) >= 3 and \
+            re.search(r"\b" + re.escape(name) + r"\b", norm):
+        score += 2.5
+    if score <= 0:
+        return 0.0
+    if any(k in norm for k in _RISK_KEYWORDS):
+        score += 1.0
+    now = int(now if now is not None else time.time())
+    age_hours = max(0.0, (now - int(date_ts or now)) / 3600.0)
+    # Recency: item 0 jam = 1.0, 6 jam ~0.67, 24 jam ~0.33.
+    score *= 1.0 / (1.0 + age_hours / 12.0)
+    return round(score, 3)
+
+
+def rank_marketfeed_rows(rows, symbol="", coin_name="",
+                         max_items=6, now=None):
+    """Urutkan item: relevan (skor >= 1.0) dulu, sisanya generik.
+
+    Kembalikan list (row, skor). Bila tidak ada yang relevan, hasilnya
+    item generik terbaru seperti perilaku lama (fallback makro).
+    """
+    scored = [
+        (row, score_marketfeed_relevance(
+            row.get("text") or "", symbol, coin_name,
+            row.get("date_ts") or 0, now=now))
+        for row in (rows or [])
+    ]
+    relevant = sorted((s for s in scored if s[1] >= 1.0),
+                      key=lambda s: s[1], reverse=True)
+    generic = [s for s in scored if s[1] < 1.0]  # rows sudah DESC tanggal
+    return (relevant + generic)[:max(1, int(max_items or 1))]
+
+
+async def get_marketfeed_context(max_items=None, max_age_hours=None,
+                                 symbol="", coin_name=""):
     if not TELETHON_ENABLED:
         return ""
     max_items = max_items or MARKETFEED_CONTEXT_MAX_ITEMS
     max_age_hours = max_age_hours or MARKETFEED_CONTEXT_MAX_AGE_HOURS
-    rows = await database.get_market_feed_recent(max_items, max_age_hours)
-    if not rows:
-        return ""
+    if symbol or coin_name:
+        # Ambil pool lebih besar lalu peringkatkan per koin; item yang
+        # menyebut koin ini naik ke atas, generik jadi pengisi makro.
+        pool = min(60, max(max_items * 8, 30))
+        rows = await database.get_market_feed_recent(pool, max_age_hours)
+        if not rows:
+            return ""
+        ranked = rank_marketfeed_rows(rows, symbol, coin_name, max_items)
+    else:
+        rows = await database.get_market_feed_recent(max_items,
+                                                     max_age_hours)
+        if not rows:
+            return ""
+        ranked = [(row, 0.0) for row in rows]
     lines = []
-    for row in rows:
+    for row, score in ranked:
         ts = int(row.get("date_ts") or 0)
         dt = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         text = _compact_text(row.get("text") or "", 180)
-        if text:
+        if not text:
+            continue
+        if symbol or coin_name:
+            tag = f"relevansi {score:.1f}" if score >= 1.0 else "umum"
+            lines.append(f"- [{dt} | {tag}] {text}")
+        else:
             lines.append(f"- [{dt}] {text}")
     return "\n".join(lines)
 
