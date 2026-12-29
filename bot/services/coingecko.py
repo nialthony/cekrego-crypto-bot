@@ -442,6 +442,20 @@ async def _fetch_top_coins(limit):
         TOP_COINS_CACHE[limit] = {"data": data, "time": time.time()}
     return data
 
+def _merge_tickers(all_tickers, seen, tickers):
+    """Gabung ticker ke all_tickers, buang duplikat (market, target, trade_url)."""
+    for item in tickers:
+        if not isinstance(item, dict):
+            continue
+        market_obj = item.get("market")
+        if not isinstance(market_obj, dict):
+            market_obj = {}
+        market = market_obj.get("identifier") or market_obj.get("name")
+        key = (market, item.get("target"), item.get("trade_url"))
+        if key not in seen:
+            seen.add(key)
+            all_tickers.append(item)
+
 async def get_coin_tickers(coin_id, max_pages=6):
     now = time.time()
     _prune_cache(TICKERS_CACHE, max_size=100, ttl=180)
@@ -451,23 +465,45 @@ async def get_coin_tickers(coin_id, max_pages=6):
 
     all_tickers = []
     seen = set()
+    tickers_endpoint_failed = False
     for page in range(1, max_pages + 1):
         params = {"page": page}
         data = await get_json(f"coins/{coin_id}/tickers", params=params)
         if not data or not isinstance(data, dict):
+            # get_json mengembalikan None untuk semua non-200, termasuk
+            # 401/403 penolakan plan. Gagal di halaman pertama = belum
+            # dapat apa-apa, layak fallback. Gagal di halaman lanjutan
+            # cukup berhenti, data yang sudah terkumpul tetap dipakai.
+            tickers_endpoint_failed = page == 1
+            break
+        if "tickers" not in data and ("error" in data or "status" in data):
+            # Payload error berbentuk 200 (mis. error plan), bukan data.
+            tickers_endpoint_failed = page == 1
             break
         tickers = data.get("tickers") or []
         if not tickers:
             break
-        for item in tickers:
-            market = (item.get("market") or {}).get("identifier") or (item.get("market") or {}).get("name")
-            target = item.get("target")
-            key = (market, target, item.get("trade_url"))
-            if key not in seen:
-                seen.add(key)
-                all_tickers.append(item)
+        _merge_tickers(all_tickers, seen, tickers)
         if len(tickers) < 100:
             break
+
+    if not all_tickers and tickers_endpoint_failed:
+        # Mulai 20 Jan 2027 coins/{id}/tickers hanya untuk Analyst plan
+        # ke atas. Plan di bawahnya (termasuk Demo) tetap dapat top 100
+        # tickers dari coins/{id} dengan tickers=true.
+        logging.warning(
+            f"Tickers endpoint gagal untuk {coin_id}, "
+            f"fallback ke coins/{{id}} top 100 tickers")
+        data = await get_json(f"coins/{coin_id}", params={
+            "localization": "false",
+            "tickers": "true",
+            "market_data": "false",
+            "community_data": "false",
+            "developer_data": "false",
+            "sparkline": "false",
+        })
+        if isinstance(data, dict):
+            _merge_tickers(all_tickers, seen, data.get("tickers") or [])
 
     if all_tickers:
         TICKERS_CACHE[coin_id] = {"data": all_tickers, "time": now}
