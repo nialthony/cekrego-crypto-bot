@@ -8,7 +8,7 @@
 ![Aiogram](https://img.shields.io/badge/Aiogram-3.x-2CA5E0?logo=telegram&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**CekRego Crypto Bot** adalah bot Telegram *all-in-one* berbasis `aiogram 3.x` untuk analisis pasar kripto real-time, konversi harga multi-mata uang, pemindaian token DEX on-chain (**DexScreener**), audit keamanan kontrak pintar (**RugCheck.xyz** & **GoPlus Security**), radar kelulusan **Pump.fun ➔ Raydium**, *liquidation stream* **Binance Futures**, serta analisis teknikal & fundamental berbantuan AI (**OpenRouter / Google Gemini**).
+**CekRego Crypto Bot** adalah bot Telegram *all-in-one* berbasis `aiogram 3.x` untuk analisis pasar kripto real-time, konversi harga multi-mata uang, pemindaian token DEX on-chain (**DexScreener**), audit keamanan kontrak pintar (**RugCheck.xyz** & **GoPlus Security**), radar kelulusan **Pump.fun ➔ Raydium**, *liquidation stream* **Binance Futures**, serta analisis teknikal & fundamental berbantuan AI (**gateway OpenAI-compatible seperti OpenRouter/Hollow / Google Gemini**).
 
 **🚀 Coba langsung:** [Bot Telegram](https://CekRegoCrypt_Bot.t.me) · [Channel](https://cekrego.t.me) · [Grup Diskusi](https://cekrego_id.t.me)
 
@@ -71,7 +71,7 @@
     │   ├── rugcheck.py         # RugCheck.xyz (Solana) & GoPlus Security (EVM)
     │   ├── pump_scanner.py     # PumpPortal WebSocket graduation scanner
     │   ├── binance_ws.py       # Binance Futures forceOrder WebSocket collector
-    │   ├── gemini_ai.py        # OpenRouter & Google Gemini AI engine
+    │   ├── gemini_ai.py        # AI gateway & Google Gemini AI engine
     │   ├── x70_signals.py      # signals.x70.ai quant signals client
     │   ├── telethon_feed.py    # Optional Telethon marketfeed collector
     │   └── http_session.py     # Shared aiohttp ClientSession pool
@@ -109,7 +109,7 @@ Minimal variabel yang wajib diisi di `.env`:
 - `TELEGRAM_API_TOKEN`: Token bot dari [@BotFather](https://t.me/BotFather)
 - `ADMIN_USER_ID`: ID Telegram numerik kamu
 - `COINGECKO_API_KEY`: API key dari [CoinGecko Developer Dashboard](https://www.coingecko.com/en/developers/dashboard)
-- `OPENROUTER_API_KEY` atau `GEMINI_API_KEY`: Untuk fitur AI (`/ai`, `/ask`, `/news`, `/thesis`, `/calendar`)
+- `AI_API_KEY` (atau `GEMINI_API_KEY`): Untuk fitur AI (`/ai`, `/ask`, `/news`, `/thesis`, `/calendar`); `AI_BASE_URL` menentukan endpoint gateway-nya (default OpenRouter, bisa diganti gateway OpenAI-compatible lain), `AI_MODEL` modelnya. Nama lama `OPENROUTER_*` masih dibaca sebagai fallback
 - `AI_REASONING_EFFORT` (opsional): `low|medium|high|xhigh|max` — dikirim sebagai `reasoning_effort` hanya pada analisa `/ai` dan hanya bila diset, untuk gateway OpenAI-compatible yang mendukungnya; provider yang menolak parameternya otomatis di-retry tanpanya
 
 *(Fitur `/dex`, `/rug`, auto-detect Contract Address, `/graduated`, dan `/liq` menggunakan API publik gratis dari DexScreener, RugCheck.xyz, GoPlus Security, PumpPortal, dan Binance tanpa perlu API key berbayar).*

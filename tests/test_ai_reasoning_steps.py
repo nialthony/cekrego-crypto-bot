@@ -54,7 +54,8 @@ sys.modules.update({"bot": _bot, "bot.services": _services,
                     "bot.database": _database})
 
 _config = types.ModuleType("config")
-for _k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
+for _k in ("AI_API_KEY", "AI_MODEL", "AI_BASE_URL",
+          "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
            "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_ASK",
            "GEMINI_ASK_PERSONA", "GEMINI_ASK_STYLE",
            "TELETHON_API_HASH", "TELETHON_SESSION_NAME",
@@ -108,10 +109,10 @@ def call_openrouter(resps, **kwargs):
     session = FakeSession(resps)
 
     async def run():
-        with patch.object(gemini_ai, "OPENROUTER_API_KEY", "sk-test"), \
+        with patch.object(gemini_ai, "AI_API_KEY", "sk-test"), \
              patch.object(gemini_ai, "init_session",
                           new=AsyncMock(return_value=session)):
-            return await gemini_ai._call_openrouter_async(
+            return await gemini_ai._call_ai_async(
                 [{"role": "user", "content": "hi"}], **kwargs)
     return asyncio.run(run()), session
 
@@ -161,8 +162,8 @@ class TestStructuredPrompt(unittest.TestCase):
         tech = {"close": 100.0, "rsi": 55.0, "ema_9": 101, "ema_21": 100,
                 "ema_50": 99, "ema_200": 95, "atr": 2.0, "atr_pct": 2.0,
                 "pivot": {"R1": 104, "S1": 96, "R2": 106, "S2": 94}}
-        with patch.object(gemini_ai, "_call_openrouter_async", fake_call), \
-             patch.object(gemini_ai, "OPENROUTER_API_KEY", "sk-test"), \
+        with patch.object(gemini_ai, "_call_ai_async", fake_call), \
+             patch.object(gemini_ai, "AI_API_KEY", "sk-test"), \
              patch.object(gemini_ai, "AI_REASONING_EFFORT", "medium"):
             asyncio.run(gemini_ai.get_gemini_analysis(
                 "Solana", "SOL", market, tech, "Konsolidasi", 0.5,

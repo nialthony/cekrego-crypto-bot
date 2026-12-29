@@ -16,6 +16,18 @@ def _env_int(name: str, default: int) -> int:
     except Exception:
         return int(default)
 
+def _env_first(*names: str, default: str = "") -> str:
+    """Nilai env pertama yang terisi (setelah strip) dari daftar nama.
+
+    Dipakai untuk rename variabel: nama baru didahulukan, nama lama
+    tetap dibaca sebagai fallback supaya .env lama tidak langsung rusak.
+    """
+    for name in names:
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    return default
+
 BOT_TOKEN = (os.getenv("TELEGRAM_API_TOKEN") or os.getenv("TELEGRAM_TOKEN") or "").strip()
 CG_API_KEY = os.getenv("COINGECKO_API_KEY", "")
 COINGECKO_API_KEY = CG_API_KEY
@@ -27,10 +39,16 @@ GEMINI_ASK_PERSONA = (os.getenv("GEMINI_ASK_PERSONA", "analyst").strip() or "ana
 GEMINI_ASK_STYLE = (os.getenv("GEMINI_ASK_STYLE", "natural").strip() or "natural").lower()
 GEMINI_ASK_TEMPERATURE = max(0.0, min(1.5, _env_float("GEMINI_ASK_TEMPERATURE", 0.6)))
 
-# OpenRouter Configuration
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b").strip() or "nvidia/nemotron-3-ultra-550b-a55b"
-OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1/chat/completions").strip() or "https://openrouter.ai/api/v1/chat/completions"
+# AI provider (OpenAI-compatible gateway: OpenRouter, Hollow, dll.)
+# Nama baru AI_* didahulukan; OPENROUTER_* lama tetap dibaca sebagai
+# fallback supaya .env lama di server tidak langsung rusak.
+AI_API_KEY = _env_first("AI_API_KEY", "OPENROUTER_API_KEY")
+AI_MODEL = _env_first("AI_MODEL", "OPENROUTER_MODEL", default="nvidia/nemotron-3-ultra-550b-a55b")
+AI_BASE_URL = _env_first("AI_BASE_URL", "OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1/chat/completions")
+# Alias legacy untuk kode lama yang masih mengimpor nama OPENROUTER_*.
+OPENROUTER_API_KEY = AI_API_KEY
+OPENROUTER_MODEL = AI_MODEL
+OPENROUTER_BASE_URL = AI_BASE_URL
 # Opsional: reasoning_effort untuk analisa /ai (low|medium|high|xhigh|max).
 # Hanya dikirim bila diset — provider yang tidak mendukung (mis. OpenRouter
 # memakai skema lain) tidak disentuh; gateway yang menolak parameternya

@@ -33,7 +33,8 @@ sys.modules.update({"bot": _bot, "bot.services": _services,
                     "bot.services.coingecko": _coingecko})
 
 _config = _types.ModuleType("config")
-for _k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
+for _k in ("AI_API_KEY", "AI_MODEL", "AI_BASE_URL",
+          "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
            "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_ASK",
            "GEMINI_ASK_PERSONA", "GEMINI_ASK_STYLE"):
     setattr(_config, _k, "test")
@@ -75,10 +76,10 @@ class FakeSession:
 
 def call_with(resp):
     async def run():
-        with patch.object(gemini_ai, "OPENROUTER_API_KEY", "sk-test"), \
+        with patch.object(gemini_ai, "AI_API_KEY", "sk-test"), \
              patch.object(gemini_ai, "init_session",
                           new=AsyncMock(return_value=FakeSession(resp))):
-            return await gemini_ai._call_openrouter_async(
+            return await gemini_ai._call_ai_async(
                 [{"role": "user", "content": "hi"}])
     return asyncio.run(run())
 

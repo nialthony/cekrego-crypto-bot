@@ -209,7 +209,8 @@ _coingecko.init_session = None
 sys.modules["bot.services.coingecko"] = _coingecko
 
 _config = types.ModuleType("config")
-for _k in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
+for _k in ("AI_API_KEY", "AI_MODEL", "AI_BASE_URL",
+          "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_BASE_URL",
            "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_MODEL_ASK",
            "GEMINI_ASK_PERSONA", "GEMINI_ASK_STYLE"):
     setattr(_config, _k, "test")
@@ -245,7 +246,7 @@ class TestPromptData(unittest.TestCase):
                 "trend": "UPTREND",
                 "pivot": {"R1": 104, "S1": 96, "R2": 106, "S2": 94}}
         confluence = ai_reasoning.score_confluence(mtf, tech, market, futures)
-        with patch.object(gemini_ai, "_call_openrouter_async", fake_call):
+        with patch.object(gemini_ai, "_call_ai_async", fake_call):
             asyncio.run(gemini_ai.get_gemini_analysis(
                 "Solana", "SOL", market, tech, "Konsolidasi", 0.5,
                 ai_context={"mtf": mtf, "futures": futures,

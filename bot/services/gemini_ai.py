@@ -9,7 +9,7 @@ from google import genai
 from google.genai import types
 
 from config import (
-    OPENROUTER_API_KEY, OPENROUTER_MODEL, OPENROUTER_BASE_URL,
+    AI_API_KEY, AI_MODEL, AI_BASE_URL,
     AI_REASONING_EFFORT,
     GEMINI_API_KEY, GEMINI_MODEL, GEMINI_MODEL_ASK,
     GEMINI_ASK_PERSONA, GEMINI_ASK_STYLE, GEMINI_ASK_TEMPERATURE
@@ -32,14 +32,14 @@ def get_gemini_client():
 
 def get_ai_provider_name() -> str:
     """Mengembalikan nama provider AI aktif."""
-    if OPENROUTER_API_KEY:
-        return f"OpenRouter ({OPENROUTER_MODEL})"
+    if AI_API_KEY:
+        return f"AI ({AI_MODEL})"
     if GEMINI_API_KEY:
         return f"Gemini ({GEMINI_MODEL_ASK})"
     return "None"
 
 # ======================================================================
-# 🚀 OPENROUTER ASYNC ENGINE (NVIDIA Nemotron 3 Ultra)
+# 🚀 AI ASYNC ENGINE (gateway OpenAI-compatible)
 # ======================================================================
 
 def _content_to_text(content: Any) -> str:
@@ -110,31 +110,31 @@ async def _read_json_body(resp) -> tuple[Any, str]:
         return None, raw[:300]
 
 
-async def _call_openrouter_async(
+async def _call_ai_async(
     messages: List[Dict[str, str]],
     temperature: float = 0.2,
     max_tokens: int = 400,
     reasoning_effort: str = ""
 ) -> Optional[Dict[str, Any]]:
     """
-    Memanggil OpenRouter Chat Completions API secara non-blocking via aiohttp.
+    Memanggil Chat Completions API gateway AI secara non-blocking via aiohttp.
     Default max_tokens diset 400 agar selalu aman di bawah credit limit free tier.
     reasoning_effort hanya dikirim bila non-kosong (env AI_REASONING_EFFORT,
     untuk gateway yang mendukungnya mis. Hollow); gateway yang menolak
     parameter itu (400/422) di-retry sekali tanpanya.
     """
-    if not OPENROUTER_API_KEY:
+    if not AI_API_KEY:
         return None
 
     headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Authorization": f"Bearer {AI_API_KEY}",
         "Content-Type": "application/json",
         "HTTP-Referer": "https://cekrego.id",
         "X-Title": "CekRego Crypto Bot"
     }
     safe_tokens = max(150, min(2500, int(max_tokens)))
     payload = {
-        "model": OPENROUTER_MODEL,
+        "model": AI_MODEL,
         "messages": messages,
         "temperature": float(temperature),
         "max_tokens": safe_tokens
@@ -146,7 +146,7 @@ async def _call_openrouter_async(
     session = await init_session()
     try:
         async with session.post(
-            OPENROUTER_BASE_URL,
+            AI_BASE_URL,
             headers=headers,
             json=payload,
             timeout=aiohttp.ClientTimeout(total=35)
@@ -157,7 +157,7 @@ async def _call_openrouter_async(
                 if text:
                     return {"text": text, "sources": []}
                 logging.error(
-                    f"[OPENROUTER] 200 tapi bentuk respons tak dikenal: {raw_snippet!r}"
+                    f"[AI] 200 tapi bentuk respons tak dikenal: {raw_snippet!r}"
                 )
                 return None
 
@@ -168,11 +168,11 @@ async def _call_openrouter_async(
             if resp.status in (400, 422) and "reasoning_effort" in payload:
                 payload.pop("reasoning_effort", None)
                 logging.warning(
-                    "[OPENROUTER] reasoning_effort ditolak "
+                    "[AI] reasoning_effort ditolak "
                     f"({resp.status}); retry tanpa parameter itu"
                 )
                 async with session.post(
-                    OPENROUTER_BASE_URL,
+                    AI_BASE_URL,
                     headers=headers,
                     json=payload,
                     timeout=aiohttp.ClientTimeout(total=35)
@@ -183,7 +183,7 @@ async def _call_openrouter_async(
                         if retry_text:
                             return {"text": retry_text, "sources": []}
                     logging.error(
-                        f"[OPENROUTER] API Error ({retry_resp.status}): "
+                        f"[AI] API Error ({retry_resp.status}): "
                         f"{_chat_error_message(retry_data, retry_resp.status)}"
                         f" | body: {retry_raw!r}"
                     )
@@ -196,9 +196,9 @@ async def _call_openrouter_async(
                     afford = int(match.group(1))
                     retry_tokens = max(120, min(800, afford - 40))
                     payload["max_tokens"] = retry_tokens
-                    logging.warning(f"[OPENROUTER] 402 auto-retry with max_tokens={retry_tokens}")
+                    logging.warning(f"[AI] 402 auto-retry with max_tokens={retry_tokens}")
                     async with session.post(
-                        OPENROUTER_BASE_URL,
+                        AI_BASE_URL,
                         headers=headers,
                         json=payload,
                         timeout=aiohttp.ClientTimeout(total=25)
@@ -210,11 +210,11 @@ async def _call_openrouter_async(
                                 return {"text": retry_text, "sources": []}
 
             logging.error(
-                f"[OPENROUTER] API Error ({resp.status}): {err_msg} | body: {raw_snippet!r}"
+                f"[AI] API Error ({resp.status}): {err_msg} | body: {raw_snippet!r}"
             )
             return None
     except Exception as e:
-        logging.error(f"[OPENROUTER] Request Exception: {e}")
+        logging.error(f"[AI] Request Exception: {e}")
         return None
 
 # ======================================================================
@@ -267,7 +267,7 @@ async def get_gemini_analysis(
     marketfeed_context: str = "",
     ai_context: Optional[Dict[str, Any]] = None
 ) -> Optional[Dict[str, Any]]:
-    if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
+    if not AI_API_KEY and not GEMINI_API_KEY:
         return None
 
     tech_data = tech or {}
@@ -426,15 +426,15 @@ OUTPUT: JSON ONLY (no markdown fences, no extra text)
 }}
 """
 
-    # 1. Primary: OpenRouter (NVIDIA Nemotron 3 Ultra)
-    if OPENROUTER_API_KEY:
+    # 1. Primary: gateway AI (AI_BASE_URL)
+    if AI_API_KEY:
         messages = [
             {"role": "system", "content": "You are a crypto quantitative analysis assistant. Always return valid raw JSON only."},
             {"role": "user", "content": prompt}
         ]
         # max_tokens dinaikkan untuk analysis_steps; reasoning_effort
         # hanya terkirim bila env AI_REASONING_EFFORT diset.
-        res = await _call_openrouter_async(
+        res = await _call_ai_async(
             messages, temperature=0.2, max_tokens=2000,
             reasoning_effort=AI_REASONING_EFFORT)
         if res and res.get("text"):
@@ -535,13 +535,13 @@ def _call_gemini_general_sync(api_key, user_query, history=None):
         return None
 
 async def ask_general_question(query: str, history=None) -> Optional[Dict[str, Any]]:
-    if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
+    if not AI_API_KEY and not GEMINI_API_KEY:
         return None
 
     sys_instruction = _build_ask_system_instruction()
 
-    # 1. Primary: OpenRouter (NVIDIA Nemotron 3 Ultra)
-    if OPENROUTER_API_KEY:
+    # 1. Primary: gateway AI (AI_BASE_URL)
+    if AI_API_KEY:
         messages = [{"role": "system", "content": sys_instruction}]
         if history:
             for item in list(history)[-10:]:
@@ -555,7 +555,7 @@ async def ask_general_question(query: str, history=None) -> Optional[Dict[str, A
                 messages.append({"role": role_val, "content": content_val[:1000]})
         messages.append({"role": "user", "content": str(query).strip()})
 
-        res = await _call_openrouter_async(messages, temperature=GEMINI_ASK_TEMPERATURE, max_tokens=1800)
+        res = await _call_ai_async(messages, temperature=GEMINI_ASK_TEMPERATURE, max_tokens=1800)
         if res and res.get("text"):
             return res
 
@@ -611,7 +611,7 @@ Rules:
         return None
 
 async def get_coin_news_digest(query: str) -> Optional[Dict[str, Any]]:
-    if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
+    if not AI_API_KEY and not GEMINI_API_KEY:
         return None
 
     prompt = f"""You are a crypto market analyst. Provide a digest of recent developments for coin/topic: {query}
@@ -633,12 +633,12 @@ Rules:
 - Output valid JSON only, no markdown formatting.
 """
 
-    if OPENROUTER_API_KEY:
+    if AI_API_KEY:
         messages = [
             {"role": "system", "content": "You are a professional crypto market news intelligence analyst. Output raw JSON only."},
             {"role": "user", "content": prompt}
         ]
-        res = await _call_openrouter_async(messages, temperature=0.2, max_tokens=1500)
+        res = await _call_ai_async(messages, temperature=0.2, max_tokens=1500)
         if res and res.get("text"):
             return res
 
@@ -699,7 +699,7 @@ Rules:
         return None
 
 async def get_market_calendar(days: int = 7) -> Optional[Dict[str, Any]]:
-    if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
+    if not AI_API_KEY and not GEMINI_API_KEY:
         return None
 
     days = max(1, min(int(days), 30))
@@ -724,12 +724,12 @@ Rules:
 - Output valid JSON only.
 """
 
-    if OPENROUTER_API_KEY:
+    if AI_API_KEY:
         messages = [
             {"role": "system", "content": "You are a macroeconomic and crypto calendar specialist. Output raw JSON only."},
             {"role": "user", "content": prompt}
         ]
-        res = await _call_openrouter_async(messages, temperature=0.15, max_tokens=1500)
+        res = await _call_ai_async(messages, temperature=0.15, max_tokens=1500)
         if res and res.get("text"):
             return res
 
@@ -804,7 +804,7 @@ Rules:
         return None
 
 async def get_coin_thesis(coin_id: str) -> Optional[Dict[str, Any]]:
-    if not OPENROUTER_API_KEY and not GEMINI_API_KEY:
+    if not AI_API_KEY and not GEMINI_API_KEY:
         return None
 
     detail = await get_json("/coins/markets", {"vs_currency": "usd", "ids": coin_id})
@@ -851,12 +851,12 @@ Return JSON ONLY:
 Rules: Output raw JSON only.
 """
 
-    if OPENROUTER_API_KEY:
+    if AI_API_KEY:
         messages = [
             {"role": "system", "content": "You are a professional crypto investment thesis researcher. Output raw JSON only."},
             {"role": "user", "content": prompt}
         ]
-        res = await _call_openrouter_async(messages, temperature=0.25, max_tokens=1500)
+        res = await _call_ai_async(messages, temperature=0.25, max_tokens=1500)
         if res and res.get("text"):
             return {"coin": coin, "thesis": res}
 
