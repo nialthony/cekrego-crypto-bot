@@ -18,9 +18,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _load_coingecko():
-    config = types.ModuleType("config")
-    config.COINGECKO_API_KEY = ""
-    sys.modules.setdefault("config", config)
+    # Test lain bisa lebih dulu memasang stub config seadanya di
+    # sys.modules; lengkapi atribut yang dibutuhkan coingecko.py
+    # supaya loader ini tetap jalan apa pun urutan discover-nya
+    # (pola sama seperti test_tickers_fallback).
+    config = sys.modules.get("config")
+    if config is None:
+        config = types.ModuleType("config")
+        sys.modules["config"] = config
+    if not hasattr(config, "COINGECKO_API_KEY"):
+        config.COINGECKO_API_KEY = ""
     try:
         import aiohttp  # noqa: F401
     except ImportError:

@@ -42,6 +42,12 @@ sys.modules["telethon"].events = types.ModuleType("events")
 sys.modules["telethon.errors"].FloodWaitError = type(
     "FloodWaitError", (Exception,), {})
 
+# Simpan modul asli supaya stub file ini bisa dikembalikan sesudah
+# load; tanpa ini stub config (tanpa COINGECKO_API_KEY) meracuni
+# test lain di suite yang sama, mis. test_cache.
+_prior_modules = {k: sys.modules.get(k) for k in
+                  ("config", "bot.services.coingecko", "bot.database")}
+
 _bot = types.ModuleType("bot"); _bot.__path__ = [str(ROOT / "bot")]
 _services = types.ModuleType("bot.services")
 _services.__path__ = [str(ROOT / "bot" / "services")]
@@ -74,6 +80,14 @@ sys.modules["config"] = _config
 gemini_ai = _load("bot.services.gemini_ai", "bot/services/gemini_ai.py")
 telethon_feed = _load("bot.services.telethon_feed",
                       "bot/services/telethon_feed.py")
+
+# Kembalikan modul asli (atau ketiadaannya) supaya test lain di suite
+# yang sama tidak mewarisi stub file ini.
+for _k, _v in _prior_modules.items():
+    if _v is None:
+        sys.modules.pop(_k, None)
+    else:
+        sys.modules[_k] = _v
 
 
 class FakeResp:
