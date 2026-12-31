@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>CekRego Logo</title><rect width="256" height="256" rx="57.6" fill="#0B0F17"/><g transform="translate(38.91 37.52) scale(0.696)" fill="#ffffff">
-  <title id="title">CekRego — Small Size Favicon Mark</title>
-  <g id="symbol">
-    <path fill="#ffffff" fill-rule="evenodd" d="M 60 16 H 196 L 232 52 V 140 L 128 244 L 24 140 V 52 Z M 64 60 H 160 L 200 100 L 172 128 L 152 108 H 124 L 148 132 H 108 L 72 168 V 60 Z M 120 74 H 152 L 138 88 H 106 Z"/>
-  </g>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">CekRego — App Icon</title>
+  <rect width="256" height="256" rx="57.6" fill="#0B0F17"/>
+  <g id="symbol" transform="translate(4.8,15.6) scale(0.9177)"><path fill="#14F195" fill-rule="evenodd" d="M34 88C58 57 100 40 142 47C171 51 193 66 202 90L222 104C231 111 236 120 234 131C233 141 226 150 215 157C219 144 212 134 203 130C195 127 184 125 172 126C183 129 192 131 200 135L207 140H185L162 153C149 165 142 182 142 205C114 201 87 190 68 172C52 156 44 137 44 114V96ZM132 89L188 104L172 116C167 120 160 119 156 115Z"/></g>
+</svg>

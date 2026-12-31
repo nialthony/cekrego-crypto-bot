@@ -1,8 +1,7 @@
 # tests/test_signal_card.py
 """Offline tests untuk kartu gambar /ai dan /signals.
 
-Fokusnya identitas brand: renderer harus memakai logo resmi Radar Falcon
-Shield dari assets/logo, bukan monogram program lama, dan tetap bisa render
+Fokusnya identitas brand: renderer harus memakai logo falcon resmi dari assets/logo, bukan monogram program lama, dan tetap bisa render
 untuk sinyal LONG/SHORT/WAIT tanpa network.
 """
 import importlib.util

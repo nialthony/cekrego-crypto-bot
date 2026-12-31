@@ -40,7 +40,7 @@
 
 ### 💹 4. Market Data, Konversi & Utilitas Cepat
 - **Cek Harga & Konversi Instan (`/p`, `1 btc`, `50rb idr sol`, `100 usd idr`)**: Mendukung ratusan mata uang fiat dan ribuan aset kripto via CoinGecko + Open ER-API.
-- **Candlestick / Price Chart (`/c <coin> [1|7|30]`)**: Merender grafik harga visual langsung di Telegram, dengan watermark transparan logo Radar Falcon Shield di panel harga dan lockup kecil CEKREGO di pojok chart.
+- **Candlestick / Price Chart (`/c <coin> [1|7|30]`)**: Merender grafik harga visual langsung di Telegram, dengan watermark transparan logo falcon di panel harga dan lockup kecil CEKREGO di pojok chart.
 - **Binance Futures Liquidation Stream (`/liq [coin]`)**: Memantau likuidasi posisi *Long* & *Short* secara real-time via WebSocket Binance Futures.
 - **Market Listing Explorer (`/market <coin>`)**: Melihat daftar bursa CEX dan DEX tempat suatu koin diperdagangkan beserta volumenya.
 - **Trending & Top Movers (`/trend`, `/gnr`, `/lsr`)**: Memantau koin paling *trending*, *Top Gainers*, dan *Top Losers* 24 jam terakhir.
@@ -233,7 +233,7 @@ Run the proof: `python scripts/probe_okx.py` lalu lihat `tests/test_vault.py`.
 
 Semua sinyal sekarang dikirim sebagai **kartu identitas CekRego** (gambar), bukan teks:
 
-- `/ai <coin>` → kartu **AI MARKET SNIPER**: logo resmi Radar Falcon Shield,
+- `/ai <coin>` → kartu **AI MARKET SNIPER**: logo falcon resmi,
   harga + 24h, band sinyal (LONG emerald / SHORT merah / WAIT cyan),
   entry/TP/SL, meter confidence & setup quality, grid bias/RSI/risk/RRR/tech,
   reasoning + news, timestamp UTC. Caption gambar membawa link sumber berita
@@ -249,5 +249,5 @@ Semua sinyal sekarang dikirim sebagai **kartu identitas CekRego** (gambar), buka
 Kartu memakai file logo resmi `assets/logo/cekrego-symbol-color.png` dan
 palet brand dari `assets/logo/BRAND-GUIDELINES.md`: Electric Solana Emerald
 `#14F195`, Cyber Radar Cyan `#00D4FF`, Deep Obsidian `#0B0F17`, dan Crisp
-Slate White `#F8FAFC`. Watermark falcon-shield tipis, radar ring di header,
+Slate White `#F8FAFC`. Watermark falcon tipis, radar ring di header,
 serta gradient emerald→cyan menjadi penanda identitasnya.

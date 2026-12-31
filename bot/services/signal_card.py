@@ -2,7 +2,7 @@
 """Kartu identitas CekRego untuk sinyal — output gambar, bukan teks.
 
 Dipakai oleh /ai (AI Market Sniper) dan /signals (x70 quant). Identitas
-visual (logo Radar Falcon Shield resmi + palet brand) diambil dari
+visual (logo falcon resmi + palet brand) diambil dari
 ``bot/services/brand_card.py`` supaya sama dengan kartu PnL/journal.
 
 Fallback: kalau matplotlib tidak ada / render gagal, handler kembali ke teks.

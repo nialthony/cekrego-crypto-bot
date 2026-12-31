@@ -1,8 +1,7 @@
 # bot/services/pnl_card.py
 """Kartu share PnL/journal CekRego — output gambar PNG.
 
-Identitas visual sama dengan kartu /ai dan /signals: logo resmi Radar
-Falcon Shield + palet brand dari ``bot/services/brand_card.py``.
+Identitas visual sama dengan kartu /ai dan /signals: logo falcon resmi + palet brand dari ``bot/services/brand_card.py``.
 Warna PnL otomatis emerald (positif) / merah (negatif).
 """
 import logging

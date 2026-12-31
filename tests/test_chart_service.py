@@ -1,7 +1,7 @@
 # tests/test_chart_service.py
 """Offline tests watermark logo di chart /c.
 
-Chart harus membawa logo resmi Radar Falcon Shield sebagai watermark
+Chart harus membawa logo falcon resmi sebagai watermark
 transparan di panel harga (plus lockup kecil CEKREGO), bukan cuma teks.
 """
 import importlib.util

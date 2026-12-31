@@ -1,8 +1,7 @@
 # tests/test_pnl_card.py
 """Offline tests kartu share PnL/journal.
 
-Kartu ini harus memakai identitas brand yang sama dengan /ai: logo resmi
-Radar Falcon Shield + palet emerald/cyan/obsidian dari brand_card, bukan
+Kartu ini harus memakai identitas brand yang sama dengan /ai: logo falcon resmi + palet emerald/cyan/obsidian dari brand_card, bukan
 aksen kuning lama.
 """
 import importlib.util

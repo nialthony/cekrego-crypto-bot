@@ -46,7 +46,7 @@ def _compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
 
 
 def _add_logo_watermark(fig, main_ax) -> bool:
-    """Watermark Radar Falcon Shield transparan di tengah panel harga.
+    """Watermark falcon transparan di tengah panel harga.
 
     Logo resmi digambar besar dengan alpha rendah di belakang candle,
     plus lockup kecil logo + CEKREGO di pojok kiri bawah panel sebagai
@@ -186,7 +186,7 @@ def _create_chart_image(symbol: str, df: pd.DataFrame, tf_label: str, has_volume
             rsi_ax.axhline(70, color=brand_card.RED, linestyle=':', linewidth=0.7, alpha=0.5)
             rsi_ax.axhline(30, color=brand_card.EMERALD, linestyle=':', linewidth=0.7, alpha=0.5)
 
-        # Watermark logo Radar Falcon Shield transparan; fallback teks
+        # Watermark logo falcon transparan; fallback teks
         # kalau file logo resmi tidak ikut ter-deploy.
         if not _add_logo_watermark(fig, main_ax):
             main_ax.text(

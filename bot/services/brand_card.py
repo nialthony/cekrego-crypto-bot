@@ -2,7 +2,8 @@
 """Identitas visual bersama untuk kartu gambar CekRego.
 
 Satu sumber kebenaran untuk /ai, /signals, dan kartu share PnL/journal:
-logo resmi Radar Falcon Shield dari ``assets/logo/cekrego-symbol-color.png``
+logo falcon resmi dari ``assets/logo/cekrego-symbol-color.png``
+(master upload Kejanz: ``cekrego-falcon-transparent.png`` / ``cekrego-falcon.svg``)
 dan palet ``assets/logo/BRAND-GUIDELINES.md`` — Electric Solana Emerald
 ``#14F195``, Cyber Radar Cyan ``#00D4FF``, Deep Obsidian ``#0B0F17``, dan
 Crisp Slate White ``#F8FAFC``.
@@ -60,7 +61,7 @@ def logo_candidates() -> List[Path]:
 
 
 def load_logo():
-    """Load PNG Radar Falcon Shield resmi sekali; None kalau tidak ada."""
+    """Load PNG falcon resmi sekali; None kalau tidak ada."""
     global _LOGO_CACHE, _LOGO_LOADED
     if _LOGO_LOADED:
         return _LOGO_CACHE
@@ -74,7 +75,7 @@ def load_logo():
                 return _LOGO_CACHE
             except Exception:
                 logger.exception("gagal membaca logo CekRego: %s", candidate)
-    logger.warning("logo resmi CekRego tidak ditemukan; pakai fallback shield")
+    logger.warning("logo resmi CekRego tidak ditemukan; pakai fallback falcon")
     return None
 
 
@@ -118,7 +119,7 @@ def rounded(ax, x, y, w, h, facecolor, edgecolor="none", alpha=1.0,
 
 def draw_logo(ax, x: float, y: float, size: float, alpha: float = 1.0,
               zorder: int = 5) -> None:
-    """Gambar logo resmi; fallback shield emerald + mata cyan bila absen."""
+    """Gambar logo resmi; fallback siluet falcon emerald bila file absen."""
     image = logo_image(alpha)
     if image is not None:
         ax.imshow(
@@ -127,43 +128,34 @@ def draw_logo(ax, x: float, y: float, size: float, alpha: float = 1.0,
         )
         return
 
-    # Fallback darurat yang tetap mengikuti konstruksi mark resmi:
-    # chamfered shield, falcon negative-space disederhanakan, cyan hunter eye.
-    shield = [
-        (x + 0.18 * size, y + 0.98 * size),
-        (x + 0.82 * size, y + 0.98 * size),
-        (x + 0.98 * size, y + 0.82 * size),
-        (x + 0.98 * size, y + 0.42 * size),
-        (x + 0.50 * size, y + 0.02 * size),
-        (x + 0.02 * size, y + 0.42 * size),
-        (x + 0.02 * size, y + 0.82 * size),
+    # Fallback darurat: siluet kepala falcon emerald disederhanakan,
+    # mata + garis paruh sebagai negative space warna panel.
+    head = [
+        (x + 0.04 * size, y + 0.62 * size),
+        (x + 0.30 * size, y + 0.88 * size),
+        (x + 0.62 * size, y + 0.92 * size),
+        (x + 0.84 * size, y + 0.74 * size),
+        (x + 0.98 * size, y + 0.60 * size),
+        (x + 0.94 * size, y + 0.40 * size),
+        (x + 0.82 * size, y + 0.28 * size),
+        (x + 0.88 * size, y + 0.44 * size),
+        (x + 0.74 * size, y + 0.50 * size),
+        (x + 0.58 * size, y + 0.34 * size),
+        (x + 0.46 * size, y + 0.12 * size),
+        (x + 0.34 * size, y + 0.10 * size),
+        (x + 0.16 * size, y + 0.28 * size),
+        (x + 0.10 * size, y + 0.52 * size),
     ]
-    ax.add_patch(Polygon(shield, closed=True, facecolor=EMERALD,
+    ax.add_patch(Polygon(head, closed=True, facecolor=EMERALD,
                          edgecolor="none", alpha=alpha, zorder=zorder))
-    falcon = [
-        (x + 0.22 * size, y + 0.76 * size),
-        (x + 0.66 * size, y + 0.76 * size),
-        (x + 0.82 * size, y + 0.58 * size),
-        (x + 0.66 * size, y + 0.44 * size),
-        (x + 0.54 * size, y + 0.56 * size),
-        (x + 0.42 * size, y + 0.56 * size),
-        (x + 0.58 * size, y + 0.40 * size),
-        (x + 0.28 * size, y + 0.40 * size),
-        (x + 0.28 * size, y + 0.22 * size),
-        (x + 0.28 * size, y + 0.62 * size),
-        (x + 0.36 * size, y + 0.70 * size),
-        (x + 0.28 * size, y + 0.70 * size),
-    ]
-    ax.add_patch(Polygon(falcon, closed=True, facecolor=BG,
-                         edgecolor="none", alpha=alpha, zorder=zorder + 1))
     eye = [
-        (x + 0.46 * size, y + 0.63 * size),
-        (x + 0.58 * size, y + 0.63 * size),
-        (x + 0.52 * size, y + 0.69 * size),
-        (x + 0.40 * size, y + 0.69 * size),
+        (x + 0.52 * size, y + 0.66 * size),
+        (x + 0.78 * size, y + 0.60 * size),
+        (x + 0.68 * size, y + 0.52 * size),
+        (x + 0.58 * size, y + 0.54 * size),
     ]
-    ax.add_patch(Polygon(eye, closed=True, facecolor=CYAN,
-                         edgecolor="none", alpha=alpha, zorder=zorder + 2))
+    ax.add_patch(Polygon(eye, closed=True, facecolor=BG,
+                         edgecolor="none", alpha=alpha, zorder=zorder + 1))
 
 
 def draw_brand_panel(ax, width: int, height: int) -> None:
@@ -211,7 +203,7 @@ def draw_brand_header(ax, width: int, pad: int, top_y: float,
     ax.text(width - pad, top_y - 58, now.strftime("%H:%M UTC"),
             fontsize=12, color=MUTED, ha="right", family=MONO,
             va="center", zorder=5)
-    ax.text(width - pad, top_y - 84, "RADAR FALCON SHIELD",
+    ax.text(width - pad, top_y - 84, "FALCON",
             fontsize=9.5, color=EMERALD, ha="right", family=MONO,
             va="center", zorder=5)
     return logo_y

@@ -2,9 +2,5 @@
   <title id="title">CekRego — Telegram Bot Avatar (Full-Bleed Square for Circular Crop)</title>
   <rect x="0" y="0" width="256" height="256" fill="#0B0F17"/>
   <circle cx="128" cy="128" r="112" fill="none" stroke="#1E293B" stroke-width="3"/>
-  <g id="symbol" transform="translate(32, 32) scale(0.75)">
-    <path fill="#14F195" fill-rule="evenodd" d="M 64 20 H 192 L 224 52 V 140 L 128 236 L 32 140 V 52 Z M 60 60 H 156 L 196 100 L 172 124 L 156 108 H 124 L 148 132 H 112 L 76 168 V 92 L 92 76 H 76 Z"/>
-    <path fill="#00D4FF" d="M 124 76 H 148 L 136 88 H 112 Z"/>
-  </g>
+  <g id="symbol" transform="translate(4.8,15.6) scale(0.9177)"><path fill="#14F195" fill-rule="evenodd" d="M34 88C58 57 100 40 142 47C171 51 193 66 202 90L222 104C231 111 236 120 234 131C233 141 226 150 215 157C219 144 212 134 203 130C195 127 184 125 172 126C183 129 192 131 200 135L207 140H185L162 153C149 165 142 182 142 205C114 201 87 190 68 172C52 156 44 137 44 114V96ZM132 89L188 104L172 116C167 120 160 119 156 115Z"/></g>
 </svg>
-
